@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v5
         with:
@@ -111,11 +113,20 @@ jobs:
           name: Xapp-apk
           path: Xapp.apk
 
+      - name: Release notes (shown in the app's "Update available" sheet)
+        run: |
+          PREV=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          RANGE=${PREV:+$PREV..HEAD}
+          { echo "WHAT'S NEW"; git log $RANGE --no-merges --pretty='%s' -n 12 | grep -viE '^(gcall test|test|build|rules test|ci)[: ]' | sed -E 's/ \(.*//; s/;.*//' | head -6 | sed 's/^/• /'; } > notes.md
+          [ "$(wc -l < notes.md)" -le 1 ] && echo "• Improvements and fixes" >> notes.md
+          echo "" >> notes.md; echo "Download **Xapp.apk** on the phone and install it." >> notes.md
+          cat notes.md
+
       - name: Publish release (download link for phones)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: Xapp 1.0.${{ github.run_number }}
-          body: Download **Xapp.apk** on the phone and install it. Open Xapp and sign in or create an account.
+          body_path: notes.md
           files: Xapp.apk
           make_latest: true

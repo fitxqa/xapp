@@ -2,7 +2,7 @@
 import re
 M = "android/app/src/main/AndroidManifest.xml"
 m = open(M).read()
-perms = ["CAMERA", "RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS", "POST_NOTIFICATIONS", "FOREGROUND_SERVICE",
+perms = ["REQUEST_INSTALL_PACKAGES", "CAMERA", "RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS", "POST_NOTIFICATIONS", "FOREGROUND_SERVICE",
          "FOREGROUND_SERVICE_SPECIAL_USE", "FOREGROUND_SERVICE_MICROPHONE", "RECEIVE_BOOT_COMPLETED", "WAKE_LOCK",
          "USE_FULL_SCREEN_INTENT", "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "VIBRATE", "BLUETOOTH_CONNECT", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "SCHEDULE_EXACT_ALARM", "ACCESS_NETWORK_STATE"]
 extra = "".join(f'    <uses-permission android:name="android.permission.{p}" />\n' for p in perms if f"permission.{p}\"" not in m)
@@ -117,3 +117,18 @@ open("android/app/src/main/res/values/xapp_firebase.xml", "w").write(
     '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n' +
     "".join(f'    <string name="{k}" translatable="false">{v}</string>\n' for k, v in _vals.items() if v) + '</resources>\n')
 print("Firebase resources:", ", ".join(k for k, v in _vals.items() if v), "| Android app id:" , "yes" if _v("androidAppId") else "no (web id)")
+
+
+# ---- in-app update: FileProvider must be able to share the downloaded APK ----
+import os
+fp = "android/app/src/main/res/xml/file_paths.xml"
+if os.path.exists(fp):
+    x = open(fp).read()
+    if "xapp_updates" not in x:
+        x = x.replace("</paths>", '    <external-files-path name="xapp_updates" path="updates/" />\n</paths>')
+        open(fp, "w").write(x)
+    print("file_paths: updates folder shared")
+else:
+    os.makedirs(os.path.dirname(fp), exist_ok=True)
+    open(fp, "w").write('<?xml version="1.0" encoding="utf-8"?>\n<paths xmlns:android="http://schemas.android.com/apk/res/android">\n    <external-path name="my_images" path="." />\n    <cache-path name="my_cache_images" path="." />\n    <external-files-path name="xapp_updates" path="updates/" />\n</paths>\n')
+    print("file_paths: created")

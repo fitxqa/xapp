@@ -28,6 +28,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AudioRoutePlugin.class);
         registerPlugin(BackgroundPlugin.class);
         registerPlugin(LocationPlugin.class);
+        registerPlugin(UpdatePlugin.class);
         super.onCreate(savedInstanceState);
         CallNotifications.ensureChannels(this);
         handleCallIntent(getIntent());

@@ -32,6 +32,8 @@ const P = {
   settings:"M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6",
   bell:"M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0", wifi:"M5 12.6a11 11 0 0 1 14 0M8.5 16.1a6 6 0 0 1 7 0M12 20h.01M1.4 9a16 16 0 0 1 21.2 0",
   mail:"M3 6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5zM3.5 6.5 12 13l8.5-6.5",
+  refresh:"M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7",
+  download:"M12 4v11M7 10l5 5 5-5M5 20h14",
   shield:"M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z", user:"M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", info:"M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01"
 };
 const ico = (n, extra="") => `<svg class="i" viewBox="0 0 24 24" ${extra}><path d="${P[n]}"/></svg>`;
@@ -381,7 +383,7 @@ function preview(m){
 
 /* =========================  STATE  ========================= */
 const api = DEMO ? makeDemo() : makeFire();
-const PREFS = (()=>{ let p={}; try{ p=JSON.parse(localStorage.getItem("xappPrefs")||"{}"); }catch(e){} return {sounds:true, speakerVoice:false, theme:"system", red:true, ...p}; })();
+const PREFS = (()=>{ let p={}; try{ p=JSON.parse(localStorage.getItem("xappPrefs")||"{}"); }catch(e){} return {sounds:true, speakerVoice:false, theme:"system", red:true, autoUpdate:true, ...p}; })();
 async function applyTheme(){
   let dark;
   if(PREFS.theme==="aqua"){ PREFS.theme="system"; savePrefs(); }
@@ -473,6 +475,7 @@ api.onAuth(user=>{
   { let un=api.watchIncoming(incoming, gone); api._reIncoming=()=>{ try{un();}catch(e){} un=api.watchIncoming(incoming, gone); }; subs.push(()=>un()); }
   subs.push(api.watchAnnouncements(showAnnouncement));
   if(window.XG){ XG.watchLive(); }
+  setTimeout(()=>{ if(PREFS.autoUpdate) checkUpdate(false); }, 6000);
   if(api.isAdmin) api.isAdmin().then(v=>{ S.isAdmin=v; if(v&&S.tab==="settings") renderList(true); });
   if(api.onTyping) subs.push(api.onTyping(p=>{ S.typing=p; if(S.peer) renderChatHead(); }));
   if(isNative()){ nat("Background","takeCallAction").then(takeCallAction); setTimeout(()=>{ if(S.pendingShare){ const p=S.pendingShare; S.pendingShare=null; onShare(p); } else nat("Background","takeShare").then(onShare).catch(()=>{}); },800); bgRefresh(); nat("Background","start"); setTimeout(bgEnsure,4000); setTimeout(pushSetup,2500); }
@@ -700,6 +703,9 @@ function openSettingsPage(page){
       <div class="wnote">The person you call uses your choice too. To compare, call once with each relay and tap the signal bars during the call to see the delay.</div>
       ${isNative()&&!api.demo?bgSection():""}`;
   if(page==="help") body=`<div class="about" style="margin:14px 16px"><img src="splash-icon.png" alt=""><span style="flex:1;min-width:0"><b>Xapp</b><small>Chat · Call · Updates · <span id="appVer">v${esc(APP_VERSION)}</span></small><small>Founder: <span class="fd">Mohammed Razeem</span></small><small>Developed by <span class="fd">Mohammed Razeem</span></small></span></div>
+      ${isNative()?`<div class="wsec">Updates</div>
+      ${srow("updCheck","refresh","Check for updates",{sub:S.update&&S.update.newer?"Version "+esc(S.update.version)+" is available":S.update?"Xapp is up to date":"Tap to check", right:S.update&&S.update.newer?'<span class="newb">New</span>':""})}
+      ${srow("autoUpdate","download","Update automatically",{right:sw("autoUpdate"), sub:"Check every time Xapp opens"})}`:""}
       <div class="wsec">Help</div>
       ${srow("net","wifi","Call quality check",{sub:"Test the connection used for calls"})}
       ${isNative()&&!api.demo?srow("calls2","phone","Calls not ringing?",{sub:"Check the ringing settings"}):""}`;
@@ -760,7 +766,8 @@ function settingAction(st){ { const a=st.dataset.set;
     if(a==="logout") return api.logout();
     if(a==="alerts"){ Notification.requestPermission().then(p=>toast(p==="granted"?"Pop-up alerts are on":"Alerts are blocked in browser settings")); return; }
     if(a==="contactsTab") return setTab("contacts");
-    if(a==="speakerVoice"||a==="sounds"||a==="red"){ PREFS[a]=!PREFS[a]; savePrefs(); if(a==="red") toast(PREFS.red?"Redundant audio on (next call)":"Redundant audio off (next call)"); if(a==="sounds") nat("Background","setMessageNotifications",{on:PREFS.sounds}); const s=st.querySelector(".switch"); s.classList.toggle("on",PREFS[a]); s.setAttribute("aria-checked",PREFS[a]); return; }
+    if(a==="updCheck") return checkUpdate(true);
+    if(a==="speakerVoice"||a==="sounds"||a==="red"||a==="autoUpdate"){ PREFS[a]=!PREFS[a]; savePrefs(); if(a==="red") toast(PREFS.red?"Redundant audio on (next call)":"Redundant audio off (next call)"); if(a==="sounds") nat("Background","setMessageNotifications",{on:PREFS.sounds}); const s=st.querySelector(".switch"); s.classList.toggle("on",PREFS[a]); s.setAttribute("aria-checked",PREFS[a]); return; }
     return; }
 }
 
@@ -1040,6 +1047,57 @@ $("#attach").onclick=e=>{ e.stopPropagation(); const p=e.target.closest("[data-p
   ({gallery:"#fGallery",camera:"#fCamera",video:"#fVideo"})[p.dataset.pick] && $(({gallery:"#fGallery",camera:"#fCamera",video:"#fVideo"})[p.dataset.pick]).click(); };
 $("#fScan").onchange=e=>{ const f=e.target.files[0]; e.target.value=""; if(f&&S.peer) scanFile(f); };
 ["#fGallery","#fCamera","#fVideo"].forEach(s=>$(s).onchange=async e=>{ const f=e.target.files[0]; e.target.value=""; if(f&&S.peer) sendFile(S.peer,f); });
+/* ---- in-app update: a newer Xapp.apk on GitHub → "Update available" → download → Android's Install ---- */
+const UPDATE_API="https://api.github.com/repos/fitxqa/xapp/releases/latest";
+const verNum=v=>String(v||"").replace(/^v/,"").split(".").map(n=>parseInt(n,10)||0);
+const verNewer=(a,b)=>{ const x=verNum(a), y=verNum(b); for(let i=0;i<Math.max(x.length,y.length);i++){ if((x[i]||0)!==(y[i]||0)) return (x[i]||0)>(y[i]||0); } return false; };
+async function checkUpdate(manual){
+  if(!isNative()) return;
+  if(!manual){ let last=0; try{ last=+localStorage.getItem("xappUpdChecked")||0; }catch(e){} if(Date.now()-last<3*3600e3) return; }
+  if(manual) toast("Checking for updates…");
+  try{
+    const [info, rel] = await Promise.all([nat("Updater","info",{},true), fetch(UPDATE_API,{headers:{Accept:"application/vnd.github+json"}}).then(r=>r.ok?r.json():Promise.reject(r.status))]);
+    try{ localStorage.setItem("xappUpdChecked",String(Date.now())); }catch(e){}
+    const asset=(rel.assets||[]).find(a=>/\.apk$/i.test(a.name)); const version=String(rel.tag_name||"").replace(/^v/,"");
+    const notes=String(rel.body||"").split("\n").filter(l=>/^\s*[•\-*]\s+/.test(l)).map(l=>l.replace(/^\s*[•\-*]\s+/,"").trim()).slice(0,6);
+    S.update={version, current:info&&info.version||"", newer:!!(asset&&info&&verNewer(version, info.version)), url:asset&&asset.browser_download_url, size:asset&&asset.size, notes};
+    if(S.setPage==="help") openSettingsPage("help");
+    if(S.update.newer){ let snooze=""; try{ snooze=localStorage.getItem("xappUpdLater")||""; }catch(e){}
+      if(manual || snooze!==version) showUpdate(); }
+    else if(manual) toast("Xapp is up to date ("+(info&&info.version||"")+")");
+  }catch(e){ if(manual) toast("Couldn't check for updates. Check your connection."); }
+}
+function showUpdate(){
+  const u=S.update; if(!u||!u.newer) return; const pop=$("#pop"); if(!pop.hidden&&!pop.classList.contains("upd")) return;
+  const mb=u.size?Math.max(1,Math.round(u.size/1048576))+" MB":"";
+  pop.classList.add("upd");
+  pop.innerHTML=`<div class="popbg" data-later></div><div class="popcard updc" role="dialog" aria-label="Update available"><div class="grip"></div>
+    <img class="updi" src="splash-icon.png" alt=""><b class="updt">Update available</b>
+    <small class="updv">Xapp ${esc(u.version)} · you have ${esc(u.current)}${mb?" · "+mb:""}</small>
+    ${u.notes.length?`<div class="updn"><b>WHAT'S NEW</b>${u.notes.map(n=>"• "+esc(n)).join("<br>")}</div>`:""}
+    <div id="updBody"><button class="btn updb" data-go>Update now</button><button class="updl" data-later>Later</button></div></div>`;
+  pop.hidden=false; requestAnimationFrame(()=>pop.classList.add("open"));
+  const close=()=>{ pop.classList.remove("open","upd"); setTimeout(()=>{ pop.hidden=true; pop.innerHTML=""; },180); };
+  pop.onclick=async e=>{
+    if(e.target.closest("[data-later]")){ try{ localStorage.setItem("xappUpdLater",u.version); }catch(err){} return close(); }
+    if(e.target.closest("[data-cancel]")){ nat("Updater","cancel"); return close(); }
+    if(e.target.closest("[data-allow]")){ nat("Updater","openInstallSettings"); return; }
+    if(e.target.closest("[data-install]")){ nat("Updater","install",{},true).catch(()=>toast("Download the update again")); return; }
+    if(!e.target.closest("[data-go]")) return;
+    const info=await nat("Updater","info",{},true).catch(()=>null);
+    if(info&&info.canInstall===false){
+      $("#updBody").innerHTML=`<div class="updn">Android needs your OK once: tap <b style="display:inline;color:inherit;font-size:inherit">Allow from this source</b>, then come back to Xapp.</div>
+        <button class="btn updb" data-allow>Open setting</button><button class="btn updb sec" data-go>I've allowed it, update</button><button class="updl" data-later>Later</button>`; return; }
+    $("#updBody").innerHTML=`<div class="updbar"><i id="updI"></i></div><div class="updp"><span id="updS">Starting…</span><span id="updP">0%</span></div>
+      <div class="updn">When it finishes, Android asks you to tap <b style="display:inline;color:inherit;font-size:inherit">Install</b>. Your chats and login stay as they are.</div><button class="updl" data-cancel>Cancel</button>`;
+    try{ await nat("Updater","download",{url:u.url, version:"Xapp "+u.version},true); }catch(err){ toast("Couldn't start the download"); close(); }
+  };
+}
+natOn("Updater","progress",e=>{ const i=$("#updI"); if(!i||!e) return; const p=e.total>0?Math.round(e.done*100/e.total):0; i.style.width=p+"%";
+  $("#updP").textContent=p+"%"; $("#updS").textContent=(e.done/1048576).toFixed(1)+" MB"+(e.total>0?" of "+(e.total/1048576).toFixed(1)+" MB":""); });
+natOn("Updater","finished",()=>{ const b=$("#updBody"); if(b) b.innerHTML=`<div class="updn">Downloaded. Tap <b style="display:inline;color:inherit;font-size:inherit">Install</b> on Android's screen.</div><button class="btn updb" data-install>Install</button><button class="updl" data-later>Later</button>`; });
+natOn("Updater","failed",e=>{ const b=$("#updBody"); if(b) b.innerHTML=`<div class="updn">The download didn't finish${e&&e.error?" ("+esc(e.error)+")":""}. Check your connection and try again.</div><button class="btn updb" data-go>Try again</button><button class="updl" data-later>Later</button>`; });
+
 /* ---- shared from another app (Android Share menu → Xapp) ---- */
 function onShare(sh){
   if(!sh||!((sh.files&&sh.files.length)||sh.text)) return;
