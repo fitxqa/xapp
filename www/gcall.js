@@ -56,14 +56,17 @@ async function enter(id, doc, local, isCaller){
     // someone left: close their connection
     for(const uid of [...G.peers.keys()]) if(!(d.joined||[]).includes(uid)) dropPeer(uid);
     // I'm new: connect to everyone already in the call (the newcomer starts each connection)
-    // connect to everyone in the call. Only ONE side starts each connection (the smaller user id), so two people
-    // joining at the same moment can't both send an offer and wait forever for each other.
-    (d.joined||[]).filter(u=>u!==meId()).slice(0,(G.video?GV_MAX_VIDEO:GV_MAX_VOICE)-1).forEach(u=>{ if(!G.peers.has(u) && meId()<u) connect(u,true); });
+    // I'm new: connect to everyone already in the call (the newcomer starts each connection)
+    if(!G.offered){ G.offered=true; (d.joined||[]).filter(u=>u!==meId()).slice(0,(G.video?GV_MAX_VIDEO:GV_MAX_VOICE)-1).forEach(u=>connect(u,true)); }
     drawTiles();
   }));
   // connections started by people who join after me
   const listenOffers=()=>CALLS().doc(id).collection("peers").where("to","==",meId()).onSnapshot(s=>{ if(!G||G.id!==id) return; s.docChanges().forEach(ch=>{
-    const p=ch.doc.data(); if(ch.type!=="removed" && p.offer && !p.answer && !G.peers.has(p.from)) connect(p.from,false,ch.doc.ref,p.offer);
+    const p=ch.doc.data(); if(ch.type==="removed" || !p.offer || p.answer) return;
+    const mine=G.peers.get(p.from);
+    // two people joined at the same moment and both sent an offer: the smaller user id's offer wins
+    if(mine && mine.initiator && !mine.remoteSet && mine.pc.connectionState!=="connected" && meId()>p.from) dropPeer(p.from);
+    if(!G.peers.has(p.from)) connect(p.from,false,ch.doc.ref,p.offer);
   }); }, e=>{ console.warn("offers", e); setTimeout(()=>{ if(G&&G.id===id) G.subs.push(listenOffers()); }, 1500); });
   G.subs.push(listenOffers());
   G.tick=setInterval(()=>{ const t=$("#gcT"); if(t) t.textContent=dur((Date.now()-G.startedAt)/1000); speaking(); if(G.video && (G.n=(G.n||0)+1)%2===0) drawTiles(); }, 500);
@@ -90,7 +93,7 @@ async function leave(why){
 async function connect(uid, initiator, refIn, offerIn){
   if(!G||G.peers.has(uid)) return; const g=G;
   const pc=new RTCPeerConnection({...iceWith(g.cf, g.relay), iceCandidatePoolSize:1});
-  const peer={pc, uid, stream:new MediaStream(), cands:[], remoteSet:false}; g.peers.set(uid, peer);
+  const peer={pc, uid, initiator, stream:new MediaStream(), cands:[], remoteSet:false}; g.peers.set(uid, peer);
   g.local.getTracks().forEach(t=>pc.addTrack(t, g.local));
   const fake={diag:{}, log:()=>{}}; if(PREFS.red!==false) preferRed(pc, fake);
   tuneSenders(pc, g.video);
