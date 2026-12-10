@@ -56,7 +56,9 @@ async function enter(id, doc, local, isCaller){
     // someone left: close their connection
     for(const uid of [...G.peers.keys()]) if(!(d.joined||[]).includes(uid)) dropPeer(uid);
     // I'm new: connect to everyone already in the call (the newcomer starts each connection)
-    if(!G.offered){ G.offered=true; (d.joined||[]).filter(u=>u!==meId()).slice(0,(G.video?GV_MAX_VIDEO:GV_MAX_VOICE)-1).forEach(u=>connect(u,true)); }
+    // connect to everyone in the call. Only ONE side starts each connection (the smaller user id), so two people
+    // joining at the same moment can't both send an offer and wait forever for each other.
+    (d.joined||[]).filter(u=>u!==meId()).slice(0,(G.video?GV_MAX_VIDEO:GV_MAX_VOICE)-1).forEach(u=>{ if(!G.peers.has(u) && meId()<u) connect(u,true); });
     drawTiles();
   }));
   // connections started by people who join after me
@@ -64,7 +66,7 @@ async function enter(id, doc, local, isCaller){
     const p=ch.doc.data(); if(ch.type!=="removed" && p.offer && !p.answer && !G.peers.has(p.from)) connect(p.from,false,ch.doc.ref,p.offer);
   }); }, e=>{ console.warn("offers", e); setTimeout(()=>{ if(G&&G.id===id) G.subs.push(listenOffers()); }, 1500); });
   G.subs.push(listenOffers());
-  G.tick=setInterval(()=>{ const t=$("#gcT"); if(t) t.textContent=dur((Date.now()-G.startedAt)/1000); speaking(); }, 500);
+  G.tick=setInterval(()=>{ const t=$("#gcT"); if(t) t.textContent=dur((Date.now()-G.startedAt)/1000); speaking(); if(G.video && (G.n=(G.n||0)+1)%2===0) drawTiles(); }, 500);
   // nobody answered in 50 s: end the call
   if(isCaller) G.noAnswerT=setTimeout(()=>{ if(G&&G.id===id&&G.peers.size===0){ toast("No one joined"); leave("noanswer"); } }, 50000);
 }
@@ -92,8 +94,13 @@ async function connect(uid, initiator, refIn, offerIn){
   g.local.getTracks().forEach(t=>pc.addTrack(t, g.local));
   const fake={diag:{}, log:()=>{}}; if(PREFS.red!==false) preferRed(pc, fake);
   tuneSenders(pc, g.video);
-  pc.ontrack=e=>{ e.streams[0] ? e.streams[0].getTracks().forEach(t=>{ if(!peer.stream.getTracks().includes(t)) peer.stream.addTrack(t); }) : peer.stream.addTrack(e.track); drawTiles(); };
-  pc.onconnectionstatechange=()=>{ peer.state=pc.connectionState; drawTiles(); if(pc.connectionState==="failed") { try{ pc.restartIce&&pc.restartIce(); }catch(e){} } };
+  pc.ontrack=e=>{ const add=t=>{ if(peer.stream.getTracks().includes(t)) return; peer.stream.addTrack(t); t.onmute=t.onunmute=t.onended=()=>drawTiles(); };
+    e.streams[0] ? e.streams[0].getTracks().forEach(add) : add(e.track); drawTiles(); };
+  // not connected after a while: start this one connection again (the other people stay connected)
+  peer.watch=setTimeout(()=>{ if(!G||G!==g||G.peers.get(uid)!==peer||pc.connectionState==="connected") return;
+    dropPeer(uid); if(initiator && (g.doc.joined||[]).includes(uid)) connect(uid,true); }, initiator?16000:13000);
+  pc.onconnectionstatechange=()=>{ peer.state=pc.connectionState; drawTiles();
+    if(pc.connectionState==="failed" && G===g && G.peers.get(uid)===peer){ dropPeer(uid); if(initiator && (g.doc.joined||[]).includes(uid)) setTimeout(()=>{ if(G===g) connect(uid,true); },800); } };
   const ref = refIn || CALLS().doc(g.id).collection("peers").doc(meId()+"_"+uid);
   // The network addresses travel INSIDE the offer/answer (gathered first), so there is no separate message that could get lost.
   const gathered=()=>new Promise(res=>{ if(pc.iceGatheringState==="complete") return res(); const t=setTimeout(res,3000);
@@ -112,7 +119,7 @@ async function connect(uid, initiator, refIn, offerIn){
   clearTimeout(g.noAnswerT);
   drawTiles();
 }
-function dropPeer(uid){ if(!G) return; const p=G.peers.get(uid); if(!p) return; try{ p.pc.close(); }catch(e){} G.peers.delete(uid); drawTiles(); }
+function dropPeer(uid){ if(!G) return; const p=G.peers.get(uid); if(!p) return; clearTimeout(p.watch); try{ p.pc.close(); }catch(e){} G.peers.delete(uid); drawTiles(); }
 
 /* ---------- who is speaking (orange ring) ---------- */
 function speaking(){
@@ -138,7 +145,8 @@ function drawCall(){
   $("#gEnd").onclick=()=>leave("hangup");
   $("#gMute").onclick=()=>{ G.muted=!G.muted; G.local.getAudioTracks().forEach(t=>t.enabled=!G.muted); $("#gMute").classList.toggle("on",G.muted); $("#gMute").innerHTML=ico(G.muted?"micoff":"mic"); drawTiles(); };
   $("#gSpk").onclick=()=>{ G.speaker=!G.speaker; nat("AudioRoute","set",{active:true, route:G.speaker?"speaker":"earpiece", preferSpeaker:G.speaker}); $("#gSpk").classList.toggle("on",G.speaker); };
-  if($("#gCam")) $("#gCam").onclick=()=>{ G.camOff=!G.camOff; G.local.getVideoTracks().forEach(t=>t.enabled=!G.camOff); $("#gCam").classList.toggle("on",!G.camOff); $("#gCam").innerHTML=ico(G.camOff?"videooff":"video"); drawTiles(); };
+  if($("#gCam")) $("#gCam").onclick=()=>{ G.camOff=!G.camOff; G.local.getVideoTracks().forEach(t=>t.enabled=!G.camOff);
+    const vt=G.local.getVideoTracks()[0]; G.peers.forEach(p=>p.pc.getSenders().forEach(x=>{ if(x.track===vt || (!x.track && p.vsend===x)){ p.vsend=x; x.replaceTrack(G.camOff?null:vt).catch(()=>{}); } })); $("#gCam").classList.toggle("on",!G.camOff); $("#gCam").innerHTML=ico(G.camOff?"videooff":"video"); drawTiles(); };
   $("#gAdd").onclick=openAdd;
   drawTiles();
 }

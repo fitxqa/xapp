@@ -1420,15 +1420,23 @@ function newSession(peer, video, outgoing){
     if(sess.local){ sess.local.getAudioTracks().forEach(t=>t.enabled=!on&&!sess.muted); sess.local.getVideoTracks().forEach(t=>t.enabled=!on&&!sess.camOff); }
     const ra=$("#ra"); if(ra) ra.muted=on;
     sess.setStatus({holdBy: on ? S.me.uid : null}); sess.notify();
-    if(!on){ fixMic(sess); route(sess); toast("Call resumed"); } else toast("Call on hold");
-    const p=$("#callSt"); if(p) p.textContent=callStatusText(sess); };
+    if(!on){ fixMic(sess).then(()=>{ if(sess.local) sess.local.getAudioTracks().forEach(t=>t.enabled=!sess.muted); });
+      route(sess); attachRemote(sess); replayLocal(sess); toast("Call resumed");
+      // the connection dropped during the phone call: give it time to come back before ending
+      clearTimeout(sess.failT); if(sess.pc && /failed|disconnected/.test(sess.pc.iceConnectionState)) sess.failT=setTimeout(()=>{ if(!sess.connected) sess.hangup(); },20000);
+      clearInterval(sess.holdPoll); }
+    else { toast("Call on hold");
+      // safety net: if Android never tells us the phone call ended, check every 2 s
+      clearInterval(sess.holdPoll); sess.holdPoll=setInterval(async()=>{ if(!sess.held||sess.closed) return clearInterval(sess.holdPoll);
+        try{ const st=await nat("AudioRoute","phoneCall",{},true); if(st && st.inCall===false) sess.setHold(false); }catch(e){} },2000); }
+    const p=$("#callSt"); if(p){ p.textContent=callStatusText(sess); p.onclick=()=>{ if(sess.held) sess.setHold(false); }; } };
   sess.onDoc=d=>{
     if(d.ringingAt && !sess.peerRinging && !sess.startedAt){ sess.peerRinging=true; const p=$("#callSt"); if(p) p.textContent="Ringing…"; sess.log("peer ringing"); }
     const ph=!!(d.holdBy && d.holdBy!==S.me.uid); if(ph!==!!sess.peerHeld){ sess.peerHeld=ph; const p=$("#callSt"); if(p) p.textContent=callStatusText(sess); } };
   sess.close=(why)=>{ if(sess.closed) return; sess.log("close "+why);
     try{ const h=sess.qhist||[], avg=i=>h.length?Math.round(h.reduce((a,x)=>a+x[i],0)/h.length):null;
       if(sess.id) api.saveCallQ(sess.id, {at:Date.now(), connected:!!sess.startedAt, route:sess.stats?sess.stats.route:"", proto:sess.stats?sess.stats.proto:"", codec:sess.stats?sess.stats.codec||"":"",
-        rtt:avg(0), loss:avg(1), jitter:avg(2), maxRtt:h.length?Math.max(...h.map(x=>x[0])):null, secs:sess.startedAt?Math.round((Date.now()-sess.startedAt)/1000):0, video:!!sess.video, end:why||""}); }catch(e){} hideMini(); clearTimeout(sess.idleT); clearInterval(sess.qT); nat("Background","callState",{active:false}); const pcToClose=sess.pc; sess.pc=null; const keep={pc:pcToClose}; sess.closed=true; stopTone(); nat("AudioRoute","set",{active:false}); clearInterval(sess.tick); clearTimeout(sess.missT); clearTimeout(sess.giveUpT); clearTimeout(sess.demoT);
+        rtt:avg(0), loss:avg(1), jitter:avg(2), maxRtt:h.length?Math.max(...h.map(x=>x[0])):null, secs:sess.startedAt?Math.round((Date.now()-sess.startedAt)/1000):0, video:!!sess.video, end:why||""}); }catch(e){} hideMini(); clearTimeout(sess.idleT); clearInterval(sess.qT); nat("Background","callState",{active:false}); const pcToClose=sess.pc; sess.pc=null; const keep={pc:pcToClose}; sess.closed=true; stopTone(); nat("AudioRoute","set",{active:false}); clearInterval(sess.tick); clearInterval(sess.holdPoll); clearTimeout(sess.missT); clearTimeout(sess.giveUpT); clearTimeout(sess.demoT);
     sess.unsubs.forEach(f=>f&&f()); if(sess.local) sess.local.getTracks().forEach(t=>t.stop());
     sess.pc=keep.pc; sess.saveDiag(why).catch(()=>{}).finally(()=>{ try{ keep.pc&&keep.pc.close(); }catch(e){} });
     const p=$("#callSt"); if(p) p.textContent= why==="declined"?"Busy":why==="missed"?"No answer":"Call ended";
@@ -1438,7 +1446,7 @@ function newSession(peer, video, outgoing){
 }
 function callStatusText(sess){
   const name=(S.users[sess.peer]||{}).name||"Contact";
-  if(sess.held) return "On hold · you're on a phone call";
+  if(sess.held) return "On hold · tap here to resume";
   if(sess.peerHeld) return name.split(" ")[0]+" is on another call · on hold";
   if(sess.connected||api.demo) return sess.connAt?dur((Date.now()-sess.connAt)/1000):"0:00";
   return sess.connAt?"Reconnecting…":"Connecting…";
@@ -1642,6 +1650,7 @@ async function prepare(sess){
     pc.oniceconnectionstatechange=()=>{ const st=pc.iceConnectionState; sess.log("ice "+st);
       if(st==="connected"||st==="completed"){ sess.connected=true; clearTimeout(sess.failT); attachRemote(sess); route(sess); }
       if(st==="disconnected"){ sess.connected=false; const p=$("#callSt"); if(p) p.textContent="Reconnecting…"; }
+      if(st==="failed" && (sess.held||sess.peerHeld)){ sess.connected=false; return; }
       if(st==="failed"){ sess.connected=false; const p=$("#callSt"); if(p) p.textContent="Can't connect · relay "+(sess.types.has("relay")?"reached":"NOT reached");
         toast("The networks blocked the call. A relay (TURN) server is needed."); sess.failT=setTimeout(()=>sess.hangup(),3500); } };
   }

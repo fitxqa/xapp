@@ -60,7 +60,32 @@ public class AudioRoutePlugin extends Plugin {
         held = on;
         JSObject o = new JSObject(); o.put("hold", on);
         notifyListeners("interruption", o);
-        if (!on && active) main.postDelayed(this::apply, 400);   // take the call audio back after the SIM call
+        if (!on && active) main.postDelayed(() -> { requestFocus(); apply(); }, 400);   // take the call audio back after the SIM call
+        main.removeCallbacks(holdPoll);
+        if (on) main.postDelayed(holdPoll, 2000);
+    }
+
+    /** Some phones never send "phone call ended" (no mode change, no audio focus back): check ourselves. */
+    private final Runnable holdPoll = new Runnable() { @Override public void run() {
+        if (!held || !active) return;
+        if (!phoneBusy()) { hold(false); return; }
+        main.postDelayed(this, 2000);
+    } };
+
+    private boolean phoneBusy() {
+        int mode = am().getMode();
+        if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_RINGTONE) return true;
+        if (Build.VERSION.SDK_INT >= 30 && mode == AudioManager.MODE_CALL_SCREENING) return true;
+        try {
+            android.telecom.TelecomManager tm = (android.telecom.TelecomManager) getContext().getSystemService(Context.TELECOM_SERVICE);
+            if (tm != null && getContext().checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == android.content.pm.PackageManager.PERMISSION_GRANTED) return tm.isInCall();
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    @PluginMethod
+    public void phoneCall(PluginCall call) {
+        JSObject o = new JSObject(); o.put("inCall", phoneBusy()); o.put("held", held); call.resolve(o);
     }
 
     private void requestFocus() {
