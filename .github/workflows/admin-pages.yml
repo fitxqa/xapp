@@ -1,9 +1,12 @@
-name: Publish Xapp admin panel
+name: Publish Xapp web (admin panel + web app)
 
+# xappchat.com         → Xapp in the browser (same code as the APK)
+# xappchat.com/admin   → admin panel
+# No relay passwords or Worker key on the public site: web calls use direct connections only.
 on:
   push:
     branches: [main]
-    paths: ['admin/**', '.github/workflows/admin-pages.yml']
+    paths: ['admin/**', 'www/**', 'scripts/copy-firebase.mjs', '.github/workflows/admin-pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -23,9 +26,24 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build web app
+        run: npm run build
+      - name: Put the site together
+        run: |
+          mkdir -p site/admin
+          cp -r www/. site/
+          rm -f site/admin.html
+          cp -r admin/. site/admin/
+          echo xappchat.com > site/CNAME
+          echo "built $(date -u) from ${GITHUB_SHA::7}" > site/version.txt
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: admin
+          path: site
       - id: deploy
         uses: actions/deploy-pages@v4
