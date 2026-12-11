@@ -3,7 +3,7 @@ import re
 M = "android/app/src/main/AndroidManifest.xml"
 m = open(M).read()
 perms = ["REQUEST_INSTALL_PACKAGES", "CAMERA", "RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS", "POST_NOTIFICATIONS", "FOREGROUND_SERVICE",
-         "FOREGROUND_SERVICE_SPECIAL_USE", "FOREGROUND_SERVICE_MICROPHONE", "RECEIVE_BOOT_COMPLETED", "WAKE_LOCK",
+         "FOREGROUND_SERVICE_SPECIAL_USE", "FOREGROUND_SERVICE_MICROPHONE", "FOREGROUND_SERVICE_MEDIA_PROJECTION", "RECEIVE_BOOT_COMPLETED", "WAKE_LOCK",
          "USE_FULL_SCREEN_INTENT", "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "VIBRATE", "BLUETOOTH_CONNECT", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "SCHEDULE_EXACT_ALARM", "ACCESS_NETWORK_STATE"]
 extra = "".join(f'    <uses-permission android:name="android.permission.{p}" />\n' for p in perms if f"permission.{p}\"" not in m)
 extra += '    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />\n'
@@ -15,6 +15,12 @@ app_parts = '''
         <service android:name=".CallService" android:exported="false" android:foregroundServiceType="specialUse|microphone">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps a private calling app connected so incoming calls can ring" />
+        </service>
+        <service android:name=".ScreenCaptureService" android:exported="false" android:foregroundServiceType="mediaProjection" />
+        <service android:name=".XappControlService" android:exported="true" android:label="Xapp remote help"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/xapp_control" />
         </service>
         <service android:name=".XappMessagingService" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
@@ -132,3 +138,24 @@ else:
     os.makedirs(os.path.dirname(fp), exist_ok=True)
     open(fp, "w").write('<?xml version="1.0" encoding="utf-8"?>\n<paths xmlns:android="http://schemas.android.com/apk/res/android">\n    <external-path name="my_images" path="." />\n    <cache-path name="my_cache_images" path="." />\n    <external-files-path name="xapp_updates" path="updates/" />\n</paths>\n')
     print("file_paths: created")
+
+
+# remote help (accessibility service) settings + its description shown in Android Settings → Accessibility
+import os
+os.makedirs("android/app/src/main/res/xml", exist_ok=True)
+open("android/app/src/main/res/xml/xapp_control.xml", "w").write("""<?xml version="1.0" encoding="utf-8"?>
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/xapp_control_desc"
+    android:summary="@string/xapp_control_desc"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:canPerformGestures="true"
+    android:canRetrieveWindowContent="true"
+    android:notificationTimeout="100" />
+""")
+open("android/app/src/main/res/values/xapp_control.xml", "w").write("""<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="xapp_control_desc">Lets a contact help you during an Xapp call. It works only while you share your screen in a call and only after you tap Allow. An orange frame shows while someone is helping, and Stop ends it at any time.</string>
+</resources>
+""")
+print("remote help service added")

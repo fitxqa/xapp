@@ -33,6 +33,12 @@ const P = {
   bell:"M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0", wifi:"M5 12.6a11 11 0 0 1 14 0M8.5 16.1a6 6 0 0 1 7 0M12 20h.01M1.4 9a16 16 0 0 1 21.2 0",
   mail:"M3 6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5zM3.5 6.5 12 13l8.5-6.5",
   watch:"M8 7h8a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM9 7l1-4h4l1 4M9 17l1 4h4l1-4M12 10v2.5l1.5 1",
+  screenshare:"M3 4h18v12H3zM8 20h8M12 16v4M12 13V7M9 10l3-3 3 3",
+  hand:"M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V5.5a1.5 1.5 0 0 1 3 0V14c0 4-2.6 7-6.5 7-2.8 0-4.4-1.4-5.8-3.7L2.8 13a1.5 1.5 0 0 1 2.5-1.6L8 15",
+  navback:"M15 5l-7 7 7 7",
+  navhome:"M12 6.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z",
+  navrecent:"M6.5 6.5h11v11h-11z",
+  keyboard:"M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10",
   refresh:"M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7",
   download:"M12 4v11M7 10l5 5 5-5M5 20h14",
   shield:"M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z", user:"M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", info:"M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01"
@@ -708,6 +714,7 @@ function openSettingsPage(page){
       ${srow("updCheck","refresh","Check for updates",{sub:S.update&&S.update.newer?"Version "+esc(S.update.version)+" is available":S.update?"Xapp is up to date":"Tap to check", right:S.update&&S.update.newer?'<span class="newb">New</span>':""})}
       ${srow("autoUpdate","download","Update automatically",{right:sw("autoUpdate"), sub:"Check every time Xapp opens"})}`:""}
       <div class="wsec">Help</div>
+      ${isNative()?srow("remoteHelp","screenshare","Remote help",{sub:"Let a contact control your phone during a call"}):""}
       ${srow("net","wifi","Call quality check",{sub:"Test the connection used for calls"})}
       ${isNative()&&!api.demo?srow("calls2","phone","Calls not ringing?",{sub:"Check the ringing settings"}):""}`;
   sh.dataset.page=page; S.setPage=page;
@@ -768,6 +775,7 @@ function settingAction(st){ { const a=st.dataset.set;
     if(a==="alerts"){ Notification.requestPermission().then(p=>toast(p==="granted"?"Pop-up alerts are on":"Alerts are blocked in browser settings")); return; }
     if(a==="contactsTab") return setTab("contacts");
     if(a==="updCheck") return checkUpdate(true);
+    if(a==="remoteHelp") return window.XS&&XS.helpSheet("");
     if(a==="speakerVoice"||a==="sounds"||a==="red"||a==="autoUpdate"){ PREFS[a]=!PREFS[a]; savePrefs(); if(a==="red") toast(PREFS.red?"Redundant audio on (next call)":"Redundant audio off (next call)"); if(a==="sounds") nat("Background","setMessageNotifications",{on:PREFS.sounds}); const s=st.querySelector(".switch"); s.classList.toggle("on",PREFS[a]); s.setAttribute("aria-checked",PREFS[a]); return; }
     return; }
 }
@@ -1439,7 +1447,7 @@ function newSession(peer, video, outgoing){
     try{ const h=sess.qhist||[], avg=i=>h.length?Math.round(h.reduce((a,x)=>a+x[i],0)/h.length):null;
       if(sess.id) api.saveCallQ(sess.id, {at:Date.now(), connected:!!sess.startedAt, route:sess.stats?sess.stats.route:"", proto:sess.stats?sess.stats.proto:"", codec:sess.stats?sess.stats.codec||"":"",
         rtt:avg(0), loss:avg(1), jitter:avg(2), maxRtt:h.length?Math.max(...h.map(x=>x[0])):null, secs:sess.startedAt?Math.round((Date.now()-sess.startedAt)/1000):0, video:!!sess.video, end:why||""}); }catch(e){} hideMini(); clearTimeout(sess.idleT); clearInterval(sess.qT); nat("Background","callState",{active:false}); const pcToClose=sess.pc; sess.pc=null; const keep={pc:pcToClose}; sess.closed=true; stopTone(); nat("AudioRoute","set",{active:false}); clearInterval(sess.tick); clearInterval(sess.holdPoll); clearTimeout(sess.missT); clearTimeout(sess.giveUpT); clearTimeout(sess.demoT);
-    sess.unsubs.forEach(f=>f&&f()); if(sess.local) sess.local.getTracks().forEach(t=>t.stop());
+    sess.unsubs.forEach(f=>f&&f()); if(sess.local) sess.local.getTracks().forEach(t=>t.stop()); if(window.XS) XS.closed(sess);
     sess.pc=keep.pc; sess.saveDiag(why).catch(()=>{}).finally(()=>{ try{ keep.pc&&keep.pc.close(); }catch(e){} });
     const p=$("#callSt"); if(p) p.textContent= why==="declined"?"Busy":why==="missed"?"No answer":"Call ended";
     if(sess.minimized){ $("#call").hidden=true; $("#call").innerHTML=""; } else setTimeout(()=>{ $("#call").hidden=true; $("#call").innerHTML=""; $("#call").classList.remove("idle"); },why==="ended"?600:1400); call=null; };
@@ -1643,6 +1651,7 @@ async function prepare(sess){
     const pc=new RTCPeerConnection({...iceWith(cf, sess.relay), iceCandidatePoolSize:2}); sess.pc=pc;
     sess.local.getTracks().forEach(t=>pc.addTrack(t,sess.local));
     if(PREFS.red!==false) preferRed(pc, sess); else sess.log("audio RED off (setting)");
+    if(window.XS) XS.setup(sess, pc);
     tuneSenders(pc, sess.video);
     pc.ontrack=e=>{ if(e.streams[0]) sess.remote=e.streams[0]; else sess.remote.addTrack(e.track); attachRemote(sess); };
     pc.onicecandidateerror=e=>{ const k=e.errorCode+" "+(e.url||""); sess.diag.errs[k]=(sess.diag.errs[k]||0)+1; };
@@ -1700,7 +1709,7 @@ function drawCall(state){
     <div class="ctrls">${state==="incoming"
       ? `<div class="cb"><button class="end" id="kDec" aria-label="Decline">${endIco}</button><small>Decline</small></div><div class="cb"><button class="ok" id="kAns" aria-label="Answer">${ico(s.video?"video":"phone")}</button><small>Answer</small></div>`
       : `<div class="cb"><button id="kAud" aria-label="Audio output">${ico("speaker")}</button><small id="kAudL">Audio</small></div>${s.video?`<div class="cb"><button id="kCam" aria-label="Camera on or off" class="${s.camOff?"on":""}">${ico(s.camOff?"videooff":"video")}</button><small>Camera</small></div><div class="cb"><button id="kFlip" aria-label="Switch camera">${ico("flip")}</button><small>Flip</small></div>`:""}
-         <div class="cb"><button id="kMute" aria-label="Mute" class="${s.muted?"on":""}">${ico(s.muted?"micoff":"mic")}</button><small>${s.muted?"Unmute":"Mute"}</small></div><div class="cb"><button class="end" id="kEnd" aria-label="End call">${endIco}</button><small>End</small></div>`}</div>`;
+         ${window.XS?`<div class="cb"><button id="kShare" aria-label="Share screen" class="${s.sharing?"on":""}">${ico("screenshare")}</button><small>${s.peerSharing?"View":s.sharing?"Stop":"Share"}</small></div>`:""}<div class="cb"><button id="kMute" aria-label="Mute" class="${s.muted?"on":""}">${ico(s.muted?"micoff":"mic")}</button><small>${s.muted?"Unmute":"Mute"}</small></div><div class="cb"><button class="end" id="kEnd" aria-label="End call">${endIco}</button><small>End</small></div>`}</div>`;
   el.hidden=!!s.minimized;
   const lv=$("#lv"); if(lv&&s.local){ lv.srcObject=s.local; makeDraggable(lv); }
   const km=$("#kMin"); if(km) km.onclick=e=>{ e.stopPropagation(); if(s.startedAt) minimizeCall(); else toast("You can minimise once the call is answered"); };
@@ -1719,6 +1728,8 @@ function drawCall(state){
     const snd=vSender(s); if(snd) snd.replaceTrack(s.camOff?null:(vt||null)).catch(()=>{});
     const b=$("#kCam"); b.classList.toggle("on",s.camOff); b.innerHTML=ico(s.camOff?"videooff":"video"); };
   if($("#kFlip")) $("#kFlip").onclick=()=>flipCamera(s);
+  if($("#kShare")) $("#kShare").onclick=()=>XS.toggle(s);
+  const cs=$("#call .ctrls"); if(cs) cs.classList.toggle("many", cs.children.length>5);
 }
 /* the connection's video sender (kept even while the camera is off and it sends nothing) */
 function vSender(s){ if(!s.pc) return null; if(s.vsend && s.pc.getSenders().includes(s.vsend)) return s.vsend;

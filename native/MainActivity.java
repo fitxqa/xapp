@@ -29,6 +29,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(BackgroundPlugin.class);
         registerPlugin(LocationPlugin.class);
         registerPlugin(UpdatePlugin.class);
+        registerPlugin(ScreenSharePlugin.class);
         super.onCreate(savedInstanceState);
         CallNotifications.ensureChannels(this);
         handleCallIntent(getIntent());
