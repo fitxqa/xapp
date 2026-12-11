@@ -1,7 +1,7 @@
 name: Publish Xapp web (admin panel + web app)
 
-# xappchat.com         → Xapp in the browser (same code as the APK)
-# xappchat.com/admin   → admin panel
+# app.xappchat.com       → Xapp in the browser (same code as the APK)
+# app.xappchat.com/admin → admin panel (xappchat.com itself is the landing page, hosted elsewhere)
 # No relay passwords or Worker key on the public site: web calls use direct connections only.
 on:
   push:
@@ -39,7 +39,7 @@ jobs:
           cp -r www/. site/
           rm -f site/admin.html
           cp -r admin/. site/admin/
-          echo xappchat.com > site/CNAME
+          echo app.xappchat.com > site/CNAME
           echo "built $(date -u) from ${GITHUB_SHA::7}" > site/version.txt
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
