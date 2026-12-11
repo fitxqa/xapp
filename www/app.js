@@ -1249,9 +1249,10 @@ function ringSound(kind, info){
 }
 function beep(){ if(!PREFS.sounds) return; try{ const ac=AC(), o=ac.createOscillator(), g=ac.createGain(); o.frequency.value=880; g.gain.value=.08; o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime+.12); }catch(e){} }
 
+const MIC={echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true}};
 async function getMedia(video){
   return navigator.mediaDevices.getUserMedia({
-    audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,sampleRate:48000,channelCount:1},
+    audio:MIC,
     video: video ? {width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30},facingMode:"user"} : false });
 }
 /* native bridge (APK): audio routing + back button */
@@ -1453,7 +1454,7 @@ function callStatusText(sess){
 }
 async function fixMic(sess){   // after a phone call Android may have ended the microphone track
   try{ const t=sess.local&&sess.local.getAudioTracks()[0]; if(t && t.readyState==="live") return;
-    const ns=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}); const nt=ns.getAudioTracks()[0];
+    const ns=await navigator.mediaDevices.getUserMedia({audio:MIC}); const nt=ns.getAudioTracks()[0];
     if(sess.pc){ const snd=sess.pc.getSenders().find(x=>x.track&&x.track.kind==="audio") || sess.pc.getSenders().find(x=>!x.track); snd&&snd.replaceTrack(nt); }
     if(t) sess.local.removeTrack(t); sess.local.addTrack(nt); nt.enabled=!sess.muted; sess.log("mic restored");
   }catch(e){ sess.log("mic restore failed"); }
@@ -1580,9 +1581,9 @@ function watchQuality(sess){
     // big delay means the link is queueing: drop video at once (not step by step) so the voice gets through
     if(rtt>1.0) level=steps.length-1;
     else if(rtt>0.6) level=Math.max(level,3);
-    else if(q<=1) level=Math.min(steps.length-1, level+1); else if(q===2) level=Math.min(3, level+1); else if(q===4 && level>0) level--;
+    else if(q<=1) level=Math.min(steps.length-1, level+1); else if(q===2) level=Math.min(3, level+1); else if(q>=3 && rtt<0.45 && level>0) level--;   // connection is good again: bring the video back
     if(level===prev) return;
-    const snd=pc.getSenders().find(x=>x.track&&x.track.kind==="video"); if(!snd) return;
+    const snd=vSender(sess); if(!snd) return;
     try{ const p=snd.getParameters(); if(!p.encodings||!p.encodings.length) p.encodings=[{}];
       const st=steps[level]; p.encodings[0].active = st.br>0; if(st.br>0){ p.encodings[0].maxBitrate=st.br; p.encodings[0].scaleResolutionDownBy=st.scale; }
       await snd.setParameters(p); sess.log("video step "+level);
@@ -1712,10 +1713,29 @@ function drawCall(state){
   $("#kMute").onclick=()=>{ s.muted=!s.muted; s.local&&s.local.getAudioTracks().forEach(t=>t.enabled=!s.muted); const b=$("#kMute"); b.classList.toggle("on",s.muted); b.innerHTML=ico(s.muted?"micoff":"mic"); b.nextElementSibling.textContent=s.muted?"Unmute":"Mute"; };
   $("#kAud").onclick=e=>{ e.stopPropagation(); audioMenu(s); };
   audioBtn(s);
-  if($("#kCam")) $("#kCam").onclick=()=>{ s.camOff=!s.camOff; s.local&&s.local.getVideoTracks().forEach(t=>t.enabled=!s.camOff); const b=$("#kCam"); b.classList.toggle("on",s.camOff); b.innerHTML=ico(s.camOff?"videooff":"video"); };
-  if($("#kFlip")) $("#kFlip").onclick=async()=>{ try{ s.front=!s.front; const ns=await navigator.mediaDevices.getUserMedia({video:{facingMode:s.front?"user":"environment",width:{ideal:1280},height:{ideal:720}}});
-    const nt=ns.getVideoTracks()[0], old=s.local.getVideoTracks()[0]; if(s.pc){ const snd=s.pc.getSenders().find(x=>x.track&&x.track.kind==="video"); snd&&snd.replaceTrack(nt); }
-    s.local.removeTrack(old); old.stop(); s.local.addTrack(nt); const l=$("#lv"); if(l){ l.srcObject=s.local; l.style.transform=s.front?"scaleX(-1)":"none"; } }catch(e){ toast("Could not switch camera"); } };
+  if($("#kCam")) $("#kCam").onclick=()=>{ s.camOff=!s.camOff; const vt=s.local&&s.local.getVideoTracks()[0]; if(vt) vt.enabled=!s.camOff;
+    // camera off: stop sending video completely (no frozen/black picture, less data); on: send it again
+    const snd=vSender(s); if(snd) snd.replaceTrack(s.camOff?null:(vt||null)).catch(()=>{});
+    const b=$("#kCam"); b.classList.toggle("on",s.camOff); b.innerHTML=ico(s.camOff?"videooff":"video"); };
+  if($("#kFlip")) $("#kFlip").onclick=()=>flipCamera(s);
+}
+/* the connection's video sender (kept even while the camera is off and it sends nothing) */
+function vSender(s){ if(!s.pc) return null; if(s.vsend && s.pc.getSenders().includes(s.vsend)) return s.vsend;
+  const t=s.pc.getTransceivers?s.pc.getTransceivers().find(x=>x.receiver&&x.receiver.track&&x.receiver.track.kind==="video"):null;
+  s.vsend=(t&&t.sender) || s.pc.getSenders().find(x=>x.track&&x.track.kind==="video") || null; return s.vsend; }
+/* front/back camera. Many Android phones can't open the second camera while the first is still open, so close it first. */
+async function flipCamera(s){
+  if(s.flipping||!s.local) return; s.flipping=true; const b=$("#kFlip"); if(b) b.disabled=true;
+  const snd=vSender(s), old=s.local.getVideoTracks()[0], want=!s.front;
+  const open=front=>new Promise((res,rej)=>{ let done=false; const t=setTimeout(()=>{ done=true; rej(new Error("timeout")); },6000);
+    navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:front?"user":"environment"},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}}})
+      .then(st=>{ if(done){ st.getTracks().forEach(x=>x.stop()); return; } clearTimeout(t); res(st); }, e=>{ if(!done){ clearTimeout(t); rej(e); } }); });
+  if(old){ old.stop(); s.local.removeTrack(old); }
+  let st=null; try{ st=await open(want); s.front=want; }catch(e){ s.log&&s.log("flip failed "+(e&&e.name||e)); toast("Could not switch camera"); try{ st=await open(s.front); }catch(e2){} }
+  if(st){ const nt=st.getVideoTracks()[0]; nt.enabled=!s.camOff; s.local.addTrack(nt);
+    if(snd) await snd.replaceTrack(s.camOff?null:nt).catch(()=>{}); }
+  const l=$("#lv"); if(l){ l.srcObject=null; l.srcObject=s.local; l.style.transform=s.front?"scaleX(-1)":"none"; const pr=l.play(); if(pr&&pr.catch) pr.catch(()=>{}); }
+  s.flipping=false; if(b) b.disabled=false;
 }
 addEventListener("beforeunload",()=>{ if(call) call.hangup(); });
 /* Android back button (APK) */
