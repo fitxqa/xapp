@@ -165,7 +165,7 @@ public class AudioRoutePlugin extends Plugin {
                 AudioDeviceInfo d = available().get(target);
                 if (d != null) am.setCommunicationDevice(d);
             } else {
-                if ("bluetooth".equals(target)) { am.setSpeakerphoneOn(false); am.startBluetoothSco(); am.setBluetoothScoOn(true); }
+                if ("bluetooth".equals(target) || "watch".equals(target)) { am.setSpeakerphoneOn(false); am.startBluetoothSco(); am.setBluetoothScoOn(true); }
                 else { am.stopBluetoothSco(); am.setBluetoothScoOn(false); am.setSpeakerphoneOn("speaker".equals(target)); }
             }
             int max = am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL);
@@ -195,10 +195,17 @@ public class AudioRoutePlugin extends Plugin {
         } catch (Exception e) { list = new AudioDeviceInfo[0]; }
         for (AudioDeviceInfo d : list) {
             String k = kind(d.getType());
+            // a smartwatch with Bluetooth calling shows up like a headset: list it as "watch" (chosen by hand, never automatic)
+            if ("bluetooth".equals(k) && isWatch(d)) k = "watch";
             if (k != null && !out.containsKey(k)) out.put(k, d);
         }
         if (!out.containsKey("speaker")) out.put("speaker", null);
         return out;
+    }
+
+    private static boolean isWatch(AudioDeviceInfo d) {
+        CharSequence n = d.getProductName();
+        return n != null && n.toString().toLowerCase().matches(".*(watch|band|wear).*");
     }
 
     private static String kind(int t) {

@@ -53,7 +53,7 @@ public final class CallNotifications {
             .setContentTitle(fromName).setContentText(video ? "Incoming Xapp video call" : "Incoming Xapp voice call")
             .setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setColor(0xFFFF6A13)
-            .setOngoing(true).setAutoCancel(true).setTimeoutAfter(45000)
+            .setOngoing(false).setAutoCancel(true).setTimeoutAfter(45000).setLocalOnly(false)
             .setContentIntent(full).setFullScreenIntent(full, true)
             .addAction(0, "Decline", open(ctx, callId, "decline", 2))
             .addAction(0, "Answer", open(ctx, callId, "answer", 3));

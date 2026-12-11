@@ -32,6 +32,7 @@ const P = {
   settings:"M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6",
   bell:"M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0", wifi:"M5 12.6a11 11 0 0 1 14 0M8.5 16.1a6 6 0 0 1 7 0M12 20h.01M1.4 9a16 16 0 0 1 21.2 0",
   mail:"M3 6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5zM3.5 6.5 12 13l8.5-6.5",
+  watch:"M8 7h8a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM9 7l1-4h4l1 4M9 17l1 4h4l1-4M12 10v2.5l1.5 1",
   refresh:"M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7",
   download:"M12 4v11M7 10l5 5 5-5M5 20h14",
   shield:"M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z", user:"M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", info:"M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01"
@@ -1356,8 +1357,8 @@ if(isNative()){
   natOn("Background","hangup",()=>{ if(call) call.hangup(); });
   natOn("App","resume",()=>{ nat("Background","takeCallAction").then(takeCallAction); bgRefresh(); nat("Background","start"); if(api._reIncoming) api._reIncoming(); if(PREFS.theme==="system") applyTheme(); });
 }
-const AUDIO_NAMES={earpiece:"Phone",speaker:"Speaker",bluetooth:"Bluetooth",wired:"Headset"};
-const AUDIO_ICONS={earpiece:"earpiece",speaker:"speaker",bluetooth:"bluetooth",wired:"headphones"};
+const AUDIO_NAMES={earpiece:"Phone",speaker:"Speaker",bluetooth:"Bluetooth",wired:"Headset",watch:"Watch"};
+const AUDIO_ICONS={earpiece:"earpiece",speaker:"speaker",bluetooth:"bluetooth",wired:"headphones",watch:"watch"};
 function route(s){
   return nat("AudioRoute","set",{active:true, route:s.route||"auto", preferSpeaker:!!s.speaker}).then(st=>{ if(st&&st.outputs){ s.audio=st; audioBtn(s); } return st; });
 }
@@ -1377,7 +1378,7 @@ function audioMenu(s){
   }
   const old=$("#audMenu"); if(old){ old.remove(); return; }
   const m=document.createElement("div"); m.id="audMenu"; m.className="audmenu"; m.setAttribute("role","menu");
-  m.innerHTML=(s.audio.outputs||[]).map(o=>`<button role="menuitemradio" aria-checked="${s.audio.current===o.route}" data-r="${o.route}">${ico(AUDIO_ICONS[o.route]||"speaker")}<span>${esc(AUDIO_NAMES[o.route]||o.route)}${o.name&&o.route==="bluetooth"?`<small>${esc(o.name)}</small>`:""}</span>${s.audio.current===o.route?ico("check"):""}</button>`).join("");
+  m.innerHTML=(s.audio.outputs||[]).map(o=>`<button role="menuitemradio" aria-checked="${s.audio.current===o.route}" data-r="${o.route}">${ico(AUDIO_ICONS[o.route]||"speaker")}<span>${esc(AUDIO_NAMES[o.route]||o.route)}${o.name&&(o.route==="bluetooth"||o.route==="watch")?`<small>${esc(o.name)}</small>`:""}</span>${s.audio.current===o.route?ico("check"):""}</button>`).join("");
   $("#call").appendChild(m);
   m.onclick=e=>{ const r=e.target.closest("[data-r]"); if(!r) return; s.route=r.dataset.r; s.speaker=s.route==="speaker"; m.remove(); route(s).then(()=>toast(AUDIO_NAMES[s.route])); };
 }
