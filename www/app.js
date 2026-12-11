@@ -1062,7 +1062,7 @@ const verNum=v=>String(v||"").replace(/^v/,"").split(".").map(n=>parseInt(n,10)|
 const verNewer=(a,b)=>{ const x=verNum(a), y=verNum(b); for(let i=0;i<Math.max(x.length,y.length);i++){ if((x[i]||0)!==(y[i]||0)) return (x[i]||0)>(y[i]||0); } return false; };
 async function checkUpdate(manual){
   if(!isNative()) return;
-  if(!manual){ let last=0; try{ last=+localStorage.getItem("xappUpdChecked")||0; }catch(e){} if(Date.now()-last<3*3600e3) return; }
+  if(!manual){ let last=0; try{ last=+localStorage.getItem("xappUpdChecked")||0; }catch(e){} if(Date.now()-last<30*60e3) return; }
   if(manual) toast("Checking for updates…");
   try{
     const [info, rel] = await Promise.all([nat("Updater","info",{},true), fetch(UPDATE_API,{headers:{Accept:"application/vnd.github+json"}}).then(r=>r.ok?r.json():Promise.reject(r.status))]);
@@ -1102,6 +1102,8 @@ function showUpdate(){
     try{ await nat("Updater","download",{url:u.url, version:"Xapp "+u.version},true); }catch(err){ toast("Couldn't start the download"); close(); }
   };
 }
+// also look for an update when Xapp comes back to the screen (it is rarely fully restarted)
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible" && S.me && PREFS.autoUpdate && !call) setTimeout(()=>checkUpdate(false),1500); });
 natOn("Updater","progress",e=>{ const i=$("#updI"); if(!i||!e) return; const p=e.total>0?Math.round(e.done*100/e.total):0; i.style.width=p+"%";
   $("#updP").textContent=p+"%"; $("#updS").textContent=(e.done/1048576).toFixed(1)+" MB"+(e.total>0?" of "+(e.total/1048576).toFixed(1)+" MB":""); });
 natOn("Updater","finished",()=>{ const b=$("#updBody"); if(b) b.innerHTML=`<div class="updn">Downloaded. Tap <b style="display:inline;color:inherit;font-size:inherit">Install</b> on Android's screen.</div><button class="btn updb" data-install>Install</button><button class="updl" data-later>Later</button>`; });
