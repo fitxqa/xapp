@@ -1260,7 +1260,9 @@ function ringSound(kind, info){
 }
 function beep(){ if(!PREFS.sounds) return; try{ const ac=AC(), o=ac.createOscillator(), g=ac.createGain(); o.frequency.value=880; g.gain.value=.08; o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime+.12); }catch(e){} }
 
-const MIC={echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true}};
+// Back to the 1.0.104 mic settings: on some phones (e.g. Moto) the phone's own echo canceller cut the other
+// person's voice whenever both talked at once. These settings keep Xapp's own (WebRTC) echo canceller.
+const MIC={echoCancellation:true,noiseSuppression:true,autoGainControl:true,sampleRate:48000,channelCount:1};
 async function getMedia(video){
   return navigator.mediaDevices.getUserMedia({
     audio:MIC,
