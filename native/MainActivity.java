@@ -101,6 +101,23 @@ public class MainActivity extends BridgeActivity {
     @Override public void onResume() { super.onResume(); inForeground = true; CallNotifications.cancelIncoming(this); }
     @Override public void onPause() { super.onPause(); inForeground = false; }
 
+    /** True while an Xapp call is going on (set from BackgroundPlugin.callState). */
+    static volatile boolean inCall = false;
+
+    // When the screen turns off, Android's web engine marks the page hidden and pauses the call sound.
+    // During a call, tell it the window is still visible so the other person stays audible.
+    @Override public void onStop() { super.onStop(); if (inCall) setWebVisible(true, 250); }
+
+    void setWebVisible(boolean visible, long delay) {
+        try {
+            final android.webkit.WebView w = getBridge().getWebView();
+            w.postDelayed(() -> { try {
+                w.dispatchWindowVisibilityChanged(visible ? android.view.View.VISIBLE : android.view.View.GONE);
+                if (visible) w.onResume();
+            } catch (Exception ignored) {} }, delay);
+        } catch (Exception ignored) {}
+    }
+
     /** Phone switched between light and dark: tell the web app. */
     @Override
     public void onConfigurationChanged(android.content.res.Configuration cfg) {
