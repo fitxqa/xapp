@@ -66,6 +66,7 @@ public class CallService extends Service {
             try { ServiceCompat.startForeground(this, ID_SERVICE, n, Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0); }
             catch (Exception ignored) { stopSelf(); return START_NOT_STICKY; }
         }
+        callLocks(inCall);
         if (!inCall && NativeWatcher.pushMode(this) && callPeer == null) {   // Google push mode: no always-on service
             running = false; stopForeground(true); stopSelf(); return START_NOT_STICKY;
         }
@@ -105,7 +106,29 @@ public class CallService extends Service {
         } catch (Exception ignored) { netCb = null; }
     }
 
+    // During a call only: keep the processor awake and (where Android still allows it) Wi-Fi at full power.
+    // Without these, turning the screen off lets the phone save power and the call sound breaks up or stops.
+    private static android.os.PowerManager.WakeLock callWl;
+    private static android.net.wifi.WifiManager.WifiLock callWifi;
+    private void callLocks(boolean on) {
+        try {
+            if (on) {
+                if (callWl == null) { callWl = ((android.os.PowerManager) getSystemService(Context.POWER_SERVICE)).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "xapp:call"); callWl.setReferenceCounted(false); }
+                if (!callWl.isHeld()) callWl.acquire(4 * 60 * 60 * 1000L);
+                if (callWifi == null) {
+                    android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                    if (wm != null) { callWifi = wm.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "xapp:call"); callWifi.setReferenceCounted(false); }
+                }
+                if (callWifi != null && !callWifi.isHeld()) callWifi.acquire();
+            } else {
+                if (callWl != null && callWl.isHeld()) callWl.release();
+                if (callWifi != null && callWifi.isHeld()) callWifi.release();
+            }
+        } catch (Exception ignored) {}
+    }
+
     @Override public void onDestroy() {
+        callLocks(false);
         running = false;
         try { if (netCb != null) ((android.net.ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netCb); } catch (Exception ignored) {}
         netCb = null;

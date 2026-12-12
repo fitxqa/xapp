@@ -1398,6 +1398,8 @@ natOn("AudioRoute","devices",st=>{ if(call&&st&&st.outputs){ call.audio=st; audi
 function attachRemote(s){
   [$("#rv"),$("#ra")].forEach(el=>{ if(!el) return; if(el.srcObject!==s.remote) el.srcObject=s.remote;
     el.muted = el.id==="rv"; if(el.id==="ra") el.volume=1;   // sound plays through the audio element only
+    // Android may pause the call sound when the screen turns off: start it again straight away
+    if(el.id==="ra") el.onpause=()=>{ const c=call; if(c && !c.closed && !c.held) setTimeout(()=>{ if(el.paused && call===c && !c.closed) el.play().catch(()=>{}); },150); };
     const pr=el.play(); if(pr&&pr.catch) pr.catch(()=>{}); });
   if(api.demo){ const rv=$("#rv"); if(rv&&s.local&&s.startedAt) rv.srcObject=s.local; }
 }
@@ -1693,7 +1695,9 @@ function incoming(c){
 }
 /* Xapp brought to the front while a call is ringing (pop-up / notification tapped): keep ringing on screen */
 function reRing(){ if(document.hidden) return; const c=call; if(c && c.inc && !c.startedAt && !c.answering && !c.closed){ clearTimeout(window._reRingT); window._reRingT=setTimeout(()=>{ if(call===c && !c.startedAt && !c.answering && !c.closed){ const u=S.users[c.inc.caller]; ringSound("incoming",{id:c.inc.id,name:u?u.name:"Xapp",video:!!c.inc.video}); } },350); } }
-document.addEventListener("visibilitychange", reRing); window.addEventListener("focus", reRing);
+document.addEventListener("visibilitychange", reRing);
+// screen back on during a call: make sure the call sound is playing
+document.addEventListener("visibilitychange",()=>{ const c=call; if(!document.hidden && c && c.startedAt && !c.closed && !c.held){ const ra=$("#ra"); if(ra && ra.paused) ra.play().catch(()=>{}); } }); window.addEventListener("focus", reRing);
 function gone(id){ if(call && call.inc && call.inc.id===id && !call.startedAt && !call.answering){ call.log("caller cancelled"); call.close("missed"); } }
 async function answer(){
   const sess=call; if(!sess||sess.answering) return; sess.answering=true; sess.log("answer tapped"); stopTone(); drawCall("connecting");
