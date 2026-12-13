@@ -1523,7 +1523,9 @@ natOn("AudioRoute","interruption",e=>{ if(call && call.startedAt && e) call.setH
    Opus voice: in-band error correction (FEC) so lost packets are rebuilt, mono, up to 32 kbps, comfort noise off.
    Voice gets top network priority; video adapts (lower bitrate/resolution, then pauses) so the voice keeps going. */
 /* a slightly bigger sound buffer (120 ms) so uneven Wi-Fi / mobile data doesn't make the voice wobble */
-function steadyAudio(r){ /* back to 1.0.102: the phone chooses the sound buffer itself */ }
+/* Steadier sound: keep at least 100 ms of voice ready, so uneven Wi-Fi / mobile data doesn't make it stutter
+   ("buffering"). The phone still adds more when the network gets worse. Everything else is as in 1.0.102. */
+function steadyAudio(r){ try{ if(r && r.track && r.track.kind==="audio" && "jitterBufferTarget" in r) r.jitterBufferTarget=100; }catch(e){} }
 function tuneSdp(sdp){
   const m=sdp.match(/a=rtpmap:(\d+) opus\/48000/i); if(!m) return sdp;
   const pt=m[1], want={useinbandfec:"1",usedtx:"0",stereo:"0",maxaveragebitrate:"32000",maxplaybackrate:"48000"};
