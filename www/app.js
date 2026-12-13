@@ -1522,6 +1522,8 @@ natOn("AudioRoute","interruption",e=>{ if(call && call.startedAt && e) call.setH
 /* ---- call quality on weak connections ----
    Opus voice: in-band error correction (FEC) so lost packets are rebuilt, mono, up to 32 kbps, comfort noise off.
    Voice gets top network priority; video adapts (lower bitrate/resolution, then pauses) so the voice keeps going. */
+/* a slightly bigger sound buffer (120 ms) so uneven Wi-Fi / mobile data doesn't make the voice wobble */
+function steadyAudio(r){ try{ if(r && r.track && r.track.kind==="audio" && "jitterBufferTarget" in r) r.jitterBufferTarget=120; }catch(e){} }
 function tuneSdp(sdp){
   const m=sdp.match(/a=rtpmap:(\d+) opus\/48000/i); if(!m) return sdp;
   const pt=m[1], want={useinbandfec:"1",usedtx:"0",stereo:"0",maxaveragebitrate:"32000",maxplaybackrate:"48000"};
@@ -1544,7 +1546,7 @@ function preferRed(pc, sess){
 function tuneSenders(pc, video){
   pc.getSenders().forEach(snd=>{ if(!snd.track) return; try{
     const p=snd.getParameters(); if(!p.encodings||!p.encodings.length) p.encodings=[{}];
-    if(snd.track.kind==="audio"){ p.encodings[0].priority="high"; p.encodings[0].networkPriority="high"; p.encodings[0].maxBitrate=40000; /* Opus + redundancy stays around 60 kbps total */ }
+    if(snd.track.kind==="audio"){ p.encodings[0].priority="high"; p.encodings[0].networkPriority="high"; p.encodings[0].maxBitrate=PREFS.red!==false?64000:40000; /* with redundancy each packet carries 2 copies: 64k keeps the voice itself at ~32 kbps (full, not thin) */ }
     else { p.encodings[0].priority="low"; p.encodings[0].networkPriority="low"; p.encodings[0].maxBitrate=900000; p.degradationPreference="balanced"; }
     snd.setParameters(p).catch(()=>{});
   }catch(e){} });
@@ -1659,7 +1661,7 @@ async function prepare(sess){
     if(PREFS.red!==false) preferRed(pc, sess); else sess.log("audio RED off (setting)");
     if(window.XS) XS.setup(sess, pc);
     tuneSenders(pc, sess.video);
-    pc.ontrack=e=>{ if(e.streams[0]) sess.remote=e.streams[0]; else sess.remote.addTrack(e.track); attachRemote(sess); };
+    pc.ontrack=e=>{ steadyAudio(e.receiver); if(e.streams[0]) sess.remote=e.streams[0]; else sess.remote.addTrack(e.track); attachRemote(sess); };
     pc.onicecandidateerror=e=>{ const k=e.errorCode+" "+(e.url||""); sess.diag.errs[k]=(sess.diag.errs[k]||0)+1; };
     pc.onconnectionstatechange=()=>sess.log("conn "+pc.connectionState);
     pc.onsignalingstatechange=()=>sess.log("sig "+pc.signalingState);

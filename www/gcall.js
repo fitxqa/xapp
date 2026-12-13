@@ -97,7 +97,7 @@ async function connect(uid, initiator, refIn, offerIn){
   g.local.getTracks().forEach(t=>pc.addTrack(t, g.local));
   const fake={diag:{}, log:()=>{}}; if(PREFS.red!==false) preferRed(pc, fake);
   tuneSenders(pc, g.video);
-  pc.ontrack=e=>{ const add=t=>{ if(peer.stream.getTracks().includes(t)) return; peer.stream.addTrack(t); t.onmute=t.onunmute=t.onended=()=>drawTiles(); };
+  pc.ontrack=e=>{ if(window.steadyAudio) steadyAudio(e.receiver); const add=t=>{ if(peer.stream.getTracks().includes(t)) return; peer.stream.addTrack(t); t.onmute=t.onunmute=t.onended=()=>drawTiles(); };
     e.streams[0] ? e.streams[0].getTracks().forEach(add) : add(e.track); drawTiles(); };
   // not connected after a while: start this one connection again (the other people stay connected)
   peer.watch=setTimeout(()=>{ if(!G||G!==g||G.peers.get(uid)!==peer||pc.connectionState==="connected") return;
