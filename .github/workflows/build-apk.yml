@@ -43,6 +43,9 @@ jobs:
           CK: ${{ secrets.XAPP_CF_KEY }}
         run: node scripts/add_relays.js
 
+      - name: Check approved call sound settings
+        run: node scripts/check_sound.js
+
       - name: Create Android project + Xapp icon
         run: |
           npx cap add android
