@@ -1262,9 +1262,7 @@ function beep(){ if(!PREFS.sounds) return; try{ const ac=AC(), o=ac.createOscill
 
 // Back to the 1.0.104 mic settings: on some phones (e.g. Moto) the phone's own echo canceller cut the other
 // person's voice whenever both talked at once. These settings keep Xapp's own (WebRTC) echo canceller.
-// autoGainControl off: the automatic volume boost made voices too loud and buzzy ("vibrating") on phones,
-// whose mics already set a good level.
-const MIC={echoCancellation:true,noiseSuppression:true,autoGainControl:false,sampleRate:48000,channelCount:1};
+const MIC={echoCancellation:true,noiseSuppression:true,autoGainControl:true,sampleRate:48000,channelCount:1};   // same as 1.0.102
 async function getMedia(video){
   return navigator.mediaDevices.getUserMedia({
     audio:MIC,
@@ -1525,7 +1523,7 @@ natOn("AudioRoute","interruption",e=>{ if(call && call.startedAt && e) call.setH
    Opus voice: in-band error correction (FEC) so lost packets are rebuilt, mono, up to 32 kbps, comfort noise off.
    Voice gets top network priority; video adapts (lower bitrate/resolution, then pauses) so the voice keeps going. */
 /* a slightly bigger sound buffer (120 ms) so uneven Wi-Fi / mobile data doesn't make the voice wobble */
-function steadyAudio(r){ try{ if(r && r.track && r.track.kind==="audio" && "jitterBufferTarget" in r) r.jitterBufferTarget=120; }catch(e){} }
+function steadyAudio(r){ /* back to 1.0.102: the phone chooses the sound buffer itself */ }
 function tuneSdp(sdp){
   const m=sdp.match(/a=rtpmap:(\d+) opus\/48000/i); if(!m) return sdp;
   const pt=m[1], want={useinbandfec:"1",usedtx:"0",stereo:"0",maxaveragebitrate:"32000",maxplaybackrate:"48000"};
@@ -1548,7 +1546,7 @@ function preferRed(pc, sess){
 function tuneSenders(pc, video){
   pc.getSenders().forEach(snd=>{ if(!snd.track) return; try{
     const p=snd.getParameters(); if(!p.encodings||!p.encodings.length) p.encodings=[{}];
-    if(snd.track.kind==="audio"){ p.encodings[0].priority="high"; p.encodings[0].networkPriority="high"; p.encodings[0].maxBitrate=PREFS.red!==false?64000:40000; /* with redundancy each packet carries 2 copies: 64k keeps the voice itself at ~32 kbps (full, not thin) */ }
+    if(snd.track.kind==="audio"){ p.encodings[0].priority="high"; p.encodings[0].networkPriority="high"; p.encodings[0].maxBitrate=40000; /* same as 1.0.102: Opus + redundancy stays around 60 kbps total */ }
     else { p.encodings[0].priority="low"; p.encodings[0].networkPriority="low"; p.encodings[0].maxBitrate=900000; p.degradationPreference="balanced"; }
     snd.setParameters(p).catch(()=>{});
   }catch(e){} });
