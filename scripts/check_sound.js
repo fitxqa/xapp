@@ -4,6 +4,7 @@ const fs = require("fs");
 const app = fs.readFileSync("www/app.js", "utf8");
 const must = {
   "mic settings":            'const MIC={echoCancellation:true,noiseSuppression:true,autoGainControl:true,sampleRate:48000,channelCount:1};',
+  "mic boost is a setting, on by default": 'const micOpts=()=>({...MIC, autoGainControl:PREFS.micBoost!==false});',
   "voice data limit 40 kbps": 'p.encodings[0].maxBitrate=40000;',
   "Opus settings":           'want={useinbandfec:"1",usedtx:"0",stereo:"0",maxaveragebitrate:"32000",maxplaybackrate:"48000"}',
   "sound buffer 100 ms":     'r.jitterBufferTarget=100;',

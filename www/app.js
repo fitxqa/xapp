@@ -390,7 +390,7 @@ function preview(m){
 
 /* =========================  STATE  ========================= */
 const api = DEMO ? makeDemo() : makeFire();
-const PREFS = (()=>{ let p={}; try{ p=JSON.parse(localStorage.getItem("xappPrefs")||"{}"); }catch(e){} return {sounds:true, speakerVoice:false, theme:"system", red:true, autoUpdate:true, ...p}; })();
+const PREFS = (()=>{ let p={}; try{ p=JSON.parse(localStorage.getItem("xappPrefs")||"{}"); }catch(e){} return {sounds:true, speakerVoice:false, theme:"system", red:true, autoUpdate:true, micBoost:true, ...p}; })();
 async function applyTheme(){
   let dark;
   if(PREFS.theme==="aqua"){ PREFS.theme="system"; savePrefs(); }
@@ -704,6 +704,7 @@ function openSettingsPage(page){
   if(page==="calls") body=`<div class="wsec">Calls</div>
       ${srow("speakerVoice","speaker","Voice calls on speaker",{right:sw("speakerVoice")})}
       ${srow("red","speaker","Redundant audio",{right:sw("red"), sub:"Clearer sound when the network drops packets. Uses about 2× voice data"})}
+      ${srow("micBoost","mic","Mic volume boost",{right:sw("micBoost"), sub:"Evens out your voice level. Turn off if your voice sounds over-loud or noisy"})}
       ${srow("net","wifi","Test connection",{sub:"Checks the relay servers for clear calls"})}
       <div class="wsec">Relay for calls</div>
       ${Object.entries(RELAYS).map(([k,l])=>`<button class="wset" data-set="relay:${k}" role="radio" aria-checked="${(PREFS.relay||"auto")===k}"><span class="wradio ${(PREFS.relay||"auto")===k?"on":""}"></span><span class="wt"><b>${l}</b>${k==="auto"?"<small>Recommended</small>":""}</span></button>`).join("")}
@@ -776,7 +777,7 @@ function settingAction(st){ { const a=st.dataset.set;
     if(a==="contactsTab") return setTab("contacts");
     if(a==="updCheck") return checkUpdate(true);
     if(a==="remoteHelp") return window.XS&&XS.helpSheet("");
-    if(a==="speakerVoice"||a==="sounds"||a==="red"||a==="autoUpdate"){ PREFS[a]=!PREFS[a]; savePrefs(); if(a==="red") toast(PREFS.red?"Redundant audio on (next call)":"Redundant audio off (next call)"); if(a==="sounds") nat("Background","setMessageNotifications",{on:PREFS.sounds}); const s=st.querySelector(".switch"); s.classList.toggle("on",PREFS[a]); s.setAttribute("aria-checked",PREFS[a]); return; }
+    if(a==="speakerVoice"||a==="sounds"||a==="red"||a==="autoUpdate"||a==="micBoost"){ if(a==="micBoost") toast(!PREFS.micBoost?"Mic volume boost on (next call)":"Mic volume boost off (next call)"); PREFS[a]=!PREFS[a]; savePrefs(); if(a==="red") toast(PREFS.red?"Redundant audio on (next call)":"Redundant audio off (next call)"); if(a==="sounds") nat("Background","setMessageNotifications",{on:PREFS.sounds}); const s=st.querySelector(".switch"); s.classList.toggle("on",PREFS[a]); s.setAttribute("aria-checked",PREFS[a]); return; }
     return; }
 }
 
@@ -1262,10 +1263,12 @@ function beep(){ if(!PREFS.sounds) return; try{ const ac=AC(), o=ac.createOscill
 
 // Back to the 1.0.104 mic settings: on some phones (e.g. Moto) the phone's own echo canceller cut the other
 // person's voice whenever both talked at once. These settings keep Xapp's own (WebRTC) echo canceller.
-const MIC={echoCancellation:true,noiseSuppression:true,autoGainControl:true,sampleRate:48000,channelCount:1};   // same as 1.0.102
+const MIC={echoCancellation:true,noiseSuppression:true,autoGainControl:true,sampleRate:48000,channelCount:1};
+// Settings → Calls → Mic volume boost (on by default, as in 1.0.102) switches only autoGainControl
+const micOpts=()=>({...MIC, autoGainControl:PREFS.micBoost!==false});   // same as 1.0.102
 async function getMedia(video){
   return navigator.mediaDevices.getUserMedia({
-    audio:MIC,
+    audio:micOpts(),
     video: video ? {width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30},facingMode:"user"} : false });
 }
 /* native bridge (APK): audio routing + back button */
@@ -1469,7 +1472,7 @@ function callStatusText(sess){
 }
 async function fixMic(sess){   // after a phone call Android may have ended the microphone track
   try{ const t=sess.local&&sess.local.getAudioTracks()[0]; if(t && t.readyState==="live") return;
-    const ns=await navigator.mediaDevices.getUserMedia({audio:MIC}); const nt=ns.getAudioTracks()[0];
+    const ns=await navigator.mediaDevices.getUserMedia({audio:micOpts()}); const nt=ns.getAudioTracks()[0];
     if(sess.pc){ const snd=sess.pc.getSenders().find(x=>x.track&&x.track.kind==="audio") || sess.pc.getSenders().find(x=>!x.track); snd&&snd.replaceTrack(nt); }
     if(t) sess.local.removeTrack(t); sess.local.addTrack(nt); nt.enabled=!sess.muted; sess.log("mic restored");
   }catch(e){ sess.log("mic restore failed"); }
