@@ -1262,7 +1262,9 @@ function beep(){ if(!PREFS.sounds) return; try{ const ac=AC(), o=ac.createOscill
 
 // Back to the 1.0.104 mic settings: on some phones (e.g. Moto) the phone's own echo canceller cut the other
 // person's voice whenever both talked at once. These settings keep Xapp's own (WebRTC) echo canceller.
-const MIC={echoCancellation:true,noiseSuppression:true,autoGainControl:true,sampleRate:48000,channelCount:1};
+// autoGainControl off: the automatic volume boost made voices too loud and buzzy ("vibrating") on phones,
+// whose mics already set a good level.
+const MIC={echoCancellation:true,noiseSuppression:true,autoGainControl:false,sampleRate:48000,channelCount:1};
 async function getMedia(video){
   return navigator.mediaDevices.getUserMedia({
     audio:MIC,
