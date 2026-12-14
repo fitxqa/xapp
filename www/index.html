@@ -519,6 +519,9 @@ body.incall{--cb:30px}
 .shask{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:24px;padding:13px;background:#FF6A13;color:#1a0800;font-weight:700;font-size:15px}
 .shask.on{background:#fff;color:#0b0b0c}.shask:disabled{opacity:.7}
 .shend{width:52px;border-radius:24px;background:var(--bad);color:#fff;display:grid;place-items:center}
+/* call screens: a long press must not select text or open Android's Copy/Share bar */
+#call,#call *,#gcall,#gcall *,#gcin,#gcin *,.shv,.shv *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.shv input{-webkit-user-select:text;user-select:text}
 </style>
 </head>
 <body>
