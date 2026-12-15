@@ -47,7 +47,7 @@ async function enter(id, doc, local, isCaller){
   if(api.wantUsers) api.wantUsers(doc.members||[]);
   G={id, doc, local, isCaller, video:!!doc.video, peers:new Map(), subs:[], muted:false, camOff:false, speaker:true, startedAt:Date.now(), closed:false, cf, relay:doc.relay||"auto"};
   drawCall();
-  nat("AudioRoute","set",{active:true, route:"auto", preferSpeaker:true});
+  nat("AudioRoute","set",{active:true, route:"auto", preferSpeaker:true, video:!!(G&&G.video)});
   nat("Background","callState",{active:true, peer:groupName(), video:G.video, startedAt:Date.now()});
   // the call document: who is in, who left, has it ended
   G.subs.push(CALLS().doc(id).onSnapshot(s=>{ if(!G||G.id!==id) return; const d=s.data(); if(!d) return leave("gone");
@@ -147,7 +147,7 @@ function drawCall(){
     </div>`;
   $("#gEnd").onclick=()=>leave("hangup");
   $("#gMute").onclick=()=>{ G.muted=!G.muted; G.local.getAudioTracks().forEach(t=>t.enabled=!G.muted); $("#gMute").classList.toggle("on",G.muted); $("#gMute").innerHTML=ico(G.muted?"micoff":"mic"); drawTiles(); };
-  $("#gSpk").onclick=()=>{ G.speaker=!G.speaker; nat("AudioRoute","set",{active:true, route:G.speaker?"speaker":"earpiece", preferSpeaker:G.speaker}); $("#gSpk").classList.toggle("on",G.speaker); };
+  $("#gSpk").onclick=()=>{ G.speaker=!G.speaker; nat("AudioRoute","set",{active:true, route:G.speaker?"speaker":"earpiece", preferSpeaker:G.speaker, video:!!G.video}); $("#gSpk").classList.toggle("on",G.speaker); };
   if($("#gCam")) $("#gCam").onclick=()=>{ G.camOff=!G.camOff; G.local.getVideoTracks().forEach(t=>t.enabled=!G.camOff);
     const vt=G.local.getVideoTracks()[0]; G.peers.forEach(p=>p.pc.getSenders().forEach(x=>{ if(x.track===vt || (!x.track && p.vsend===x)){ p.vsend=x; x.replaceTrack(G.camOff?null:vt).catch(()=>{}); } })); $("#gCam").classList.toggle("on",!G.camOff); $("#gCam").innerHTML=ico(G.camOff?"videooff":"video"); drawTiles(); };
   $("#gAdd").onclick=openAdd;

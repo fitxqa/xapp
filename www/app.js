@@ -1375,7 +1375,7 @@ if(isNative()){
 const AUDIO_NAMES={earpiece:"Phone",speaker:"Speaker",bluetooth:"Bluetooth",wired:"Headset",watch:"Watch"};
 const AUDIO_ICONS={earpiece:"earpiece",speaker:"speaker",bluetooth:"bluetooth",wired:"headphones",watch:"watch"};
 function route(s){
-  return nat("AudioRoute","set",{active:true, route:s.route||"auto", preferSpeaker:!!s.speaker}).then(st=>{ if(st&&st.outputs){ s.audio=st; audioBtn(s); } return st; });
+  return nat("AudioRoute","set",{active:true, route:s.route||"auto", preferSpeaker:!!s.speaker, video:!!s.video&&!s.camOff}).then(st=>{ if(st&&st.outputs){ s.audio=st; audioBtn(s); } return st; });
 }
 function audioBtn(s){
   const b=$("#kAud"), lab=$("#kAudL"); if(!b) return;

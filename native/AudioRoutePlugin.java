@@ -32,6 +32,8 @@ public class AudioRoutePlugin extends Plugin {
     private AudioDeviceCallback deviceCallback;
     private AudioFocusRequest focusReq;
     private boolean held = false;           // a phone (SIM) call has taken over the sound
+    private boolean video = false;          // video call: never turn the screen off
+    private android.os.PowerManager.WakeLock proximityLock;
     private AudioManager.OnModeChangedListener modeListener;
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -60,7 +62,8 @@ public class AudioRoutePlugin extends Plugin {
         held = on;
         JSObject o = new JSObject(); o.put("hold", on);
         notifyListeners("interruption", o);
-        if (!on && active) main.postDelayed(() -> { requestFocus(); apply(); }, 400);   // take the call audio back after the SIM call
+        if (!on && active) main.postDelayed(() -> { requestFocus(); apply(); proximity(); }, 400);   // take the call audio back after the SIM call
+        if (on) proximity();
         main.removeCallbacks(holdPoll);
         if (on) main.postDelayed(holdPoll, 2000);
     }
@@ -160,6 +163,7 @@ public class AudioRoutePlugin extends Plugin {
             if (!available().containsKey(want) && !"auto".equals(want)) want = "auto";
             apply();
         }
+        proximity();
         notifyListeners("devices", state());
     }
 
@@ -169,12 +173,29 @@ public class AudioRoutePlugin extends Plugin {
         boolean was = active;
         active = Boolean.TRUE.equals(call.getBoolean("active", true));
         if (active != was) { watchCalls(active); if (!active) held = false; }
+        video = Boolean.TRUE.equals(call.getBoolean("video", false));
         String r = call.getString("route");
         if (r == null) r = Boolean.TRUE.equals(call.getBoolean("speaker", false)) ? "speaker" : "auto";
         want = r;
         if (call.getBoolean("preferSpeaker") != null) preferSpeaker = Boolean.TRUE.equals(call.getBoolean("preferSpeaker"));
         apply();
+        proximity();
         call.resolve(state());
+    }
+
+    /** Voice call on the earpiece: screen goes off when the phone is at your ear (like the phone app), back on when you take it away. */
+    private void proximity() {
+        boolean want = active && !held && !video && "earpiece".equals(resolve());
+        try {
+            if (proximityLock == null) {
+                android.os.PowerManager pm = (android.os.PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+                if (pm == null || !pm.isWakeLockLevelSupported(android.os.PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) return;
+                proximityLock = pm.newWakeLock(android.os.PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "xapp:ear");
+                proximityLock.setReferenceCounted(false);
+            }
+            if (want && !proximityLock.isHeld()) proximityLock.acquire(4 * 60 * 60 * 1000L);
+            else if (!want && proximityLock.isHeld()) proximityLock.release(android.os.PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY);
+        } catch (Exception ignored) {}
     }
 
     @PluginMethod
