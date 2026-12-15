@@ -1424,7 +1424,9 @@ function newSession(peer, video, outgoing){
       d.quality={samples:h.length, rttAvg:avg(0), rttMax:mx(0), lossAvg:avg(1), lossMax:mx(1), jitterAvg:avg(2), route:sess.diag.route}; }
     api.saveDiag("diagCall",d); };
   sess.onActive=()=>{ if(sess.startedAt) return; sess.startedAt=Date.now(); stopTone(); drawCall("active"); if(sess.pc) watchQuality(sess);
-    route(sess).then(st=>{ if(st && st.btPermission===false && !PREFS.btAsked){ PREFS.btAsked=true; savePrefs(); nat("AudioRoute","requestBluetooth"); } });
+    route(sess).then(st=>{ if(st && st.btPermission===false && !PREFS.btAsked){ PREFS.btAsked=true; savePrefs(); nat("AudioRoute","requestBluetooth"); }
+      // once: "Phone" permission so a SIM call reliably puts the Xapp call on hold and resumes it (like WhatsApp)
+      else if(st && st.phonePermission===false && !PREFS.phoneAsked){ PREFS.phoneAsked=true; savePrefs(); toast("Allow Phone so Xapp can hold your call when a normal call comes in"); setTimeout(()=>nat("AudioRoute","requestPhone"),1200); } });
     nat("Background","callState",{active:true, peer:(S.users[peer]||{}).name||"Xapp", video:!!video, startedAt:Date.now()});
     if(!api.demo) sess.giveUpT=setTimeout(()=>{ if(sess.connected||sess.closed) return; const p=$("#callSt");
       clearInterval(sess.tick); sess.log("give-up 25s"); if(p) p.textContent="Can't connect · relay "+(sess.types.has("relay")?"reached":"NOT reached");

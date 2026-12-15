@@ -72,7 +72,51 @@ public class AudioRoutePlugin extends Plugin {
         main.postDelayed(this, 2000);
     } };
 
+    static final int IDLE = 0, RINGING = 1, OFFHOOK = 2;
+
+    /** SIM call state. With "Phone" permission this is exact (like WhatsApp); without it we read Android's audio mode. */
+    @SuppressWarnings("deprecation")
+    private int phoneState() {
+        try {
+            if (getContext().checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) {
+                android.telephony.TelephonyManager tm = (android.telephony.TelephonyManager) getContext().getSystemService(Context.TELEPHONY_SERVICE);
+                if (tm != null) {
+                    int st = tm.getCallState();
+                    if (st == android.telephony.TelephonyManager.CALL_STATE_OFFHOOK) return OFFHOOK;
+                    if (st == android.telephony.TelephonyManager.CALL_STATE_RINGING) return RINGING;
+                    return IDLE;
+                }
+            }
+        } catch (Exception ignored) {}
+        int mode = am().getMode();
+        if (mode == AudioManager.MODE_IN_CALL || (Build.VERSION.SDK_INT >= 30 && mode == AudioManager.MODE_CALL_SCREENING)) return OFFHOOK;
+        if (mode == AudioManager.MODE_RINGTONE) return RINGING;
+        return IDLE;
+    }
+
+    /** While an Xapp call is on: every 1.5 s, hold when a SIM call is answered, resume when it ends. */
+    private final Runnable callWatch = new Runnable() { @Override public void run() {
+        if (!active) return;
+        int st = phoneState();
+        if (st == OFFHOOK && !held) hold(true);
+        else if (held && st == IDLE) hold(false);
+        main.postDelayed(this, 1500);
+    } };
+
+    private void watchCalls(boolean on) {
+        main.removeCallbacks(callWatch);
+        if (on) main.postDelayed(callWatch, 1500);
+    }
+
+    @PluginMethod
+    public void requestPhone(PluginCall call) {
+        if (getActivity() != null && getContext().checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED)
+            getActivity().requestPermissions(new String[] { Manifest.permission.READ_PHONE_STATE }, 778);
+        call.resolve();
+    }
+
     private boolean phoneBusy() {
+        if (phoneState() != IDLE) return true;
         int mode = am().getMode();
         if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_RINGTONE) return true;
         if (Build.VERSION.SDK_INT >= 30 && mode == AudioManager.MODE_CALL_SCREENING) return true;
@@ -122,7 +166,9 @@ public class AudioRoutePlugin extends Plugin {
     /** route: auto | earpiece | speaker | bluetooth | wired. speaker (old style) still works. */
     @PluginMethod
     public void set(PluginCall call) {
+        boolean was = active;
         active = Boolean.TRUE.equals(call.getBoolean("active", true));
+        if (active != was) { watchCalls(active); if (!active) held = false; }
         String r = call.getString("route");
         if (r == null) r = Boolean.TRUE.equals(call.getBoolean("speaker", false)) ? "speaker" : "auto";
         want = r;
@@ -222,6 +268,11 @@ public class AudioRoutePlugin extends Plugin {
         }
     }
 
+    private JSObject stateExtra(JSObject o) {
+        o.put("phonePermission", getContext().checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED);
+        return o;
+    }
+
     private JSObject state() {
         JSObject r = new JSObject();
         JSArray outs = new JSArray();
@@ -237,7 +288,7 @@ public class AudioRoutePlugin extends Plugin {
         r.put("want", want);
         r.put("held", held);
         r.put("btPermission", Build.VERSION.SDK_INT < 31 || getContext().checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED);
-        return r;
+        return stateExtra(r);
     }
 
     @Override
