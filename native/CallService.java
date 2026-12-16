@@ -61,10 +61,21 @@ public class CallService extends Service {
         Notification n = b.build();
         int type = 0;
         if (Build.VERSION.SDK_INT >= 34) { type = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE; if (inCall) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE; }
-        try { ServiceCompat.startForeground(this, ID_SERVICE, n, type); }
-        catch (Exception e) {
-            try { ServiceCompat.startForeground(this, ID_SERVICE, n, Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0); }
-            catch (Exception ignored) { stopSelf(); return START_NOT_STICKY; }
+        // Already running a call with mic access: only update the notification. Asking Android again while the screen
+        // is off (at the ear) is refused, and the old fallback then dropped the mic access, so the other person couldn't hear.
+        if (inCall && micForeground && running) {
+            try { ((android.app.NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(ID_SERVICE, n); } catch (Exception ignored) {}
+        } else {
+            try { ServiceCompat.startForeground(this, ID_SERVICE, n, type); micForeground = inCall; }
+            catch (Exception e) {
+                if (inCall && running) {
+                    // couldn't add mic access now (app in background): keep what we have, just refresh the notification
+                    try { ((android.app.NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(ID_SERVICE, n); } catch (Exception ignored) {}
+                } else {
+                    try { ServiceCompat.startForeground(this, ID_SERVICE, n, Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0); micForeground = false; }
+                    catch (Exception ignored) { stopSelf(); return START_NOT_STICKY; }
+                }
+            }
         }
         callLocks(inCall);
         if (!inCall && NativeWatcher.pushMode(this) && callPeer == null) {   // Google push mode: no always-on service
@@ -108,6 +119,8 @@ public class CallService extends Service {
 
     // During a call only: keep the processor awake and (where Android still allows it) Wi-Fi at full power.
     // Without these, turning the screen off lets the phone save power and the call sound breaks up or stops.
+    /** The service currently runs with microphone access (granted while Xapp was on screen at the start of the call). */
+    private static volatile boolean micForeground = false;
     private static android.os.PowerManager.WakeLock callWl;
     private static android.net.wifi.WifiManager.WifiLock callWifi;
     private void callLocks(boolean on) {
@@ -128,7 +141,7 @@ public class CallService extends Service {
     }
 
     @Override public void onDestroy() {
-        callLocks(false);
+        callLocks(false); micForeground = false;
         running = false;
         try { if (netCb != null) ((android.net.ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netCb); } catch (Exception ignored) {}
         netCb = null;
