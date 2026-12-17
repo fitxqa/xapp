@@ -45,8 +45,22 @@ public final class CallNotifications {
         return PendingIntent.getActivity(ctx, req, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
+    /** Screen off while a call rings: turn it on for a few seconds so Answer / Decline can be seen
+     *  (backup for phones where Android doesn't allow the full-screen call popup). */
+    @SuppressWarnings("deprecation")
+    static void wakeScreen(Context ctx) {
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            if (pm == null || pm.isInteractive()) return;
+            android.os.PowerManager.WakeLock wl = pm.newWakeLock(android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK
+                | android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP | android.os.PowerManager.ON_AFTER_RELEASE, "xapp:ring");
+            wl.acquire(15000);
+        } catch (Exception ignored) {}
+    }
+
     static void showIncoming(Context ctx, String callId, String fromName, boolean video) {
         ensureChannels(ctx);
+        wakeScreen(ctx);
         PendingIntent full = open(ctx, callId, "open", 1);
         NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, CH_CALLS)
             .setSmallIcon(android.R.drawable.sym_call_incoming)
