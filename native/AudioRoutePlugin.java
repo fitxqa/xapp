@@ -32,6 +32,7 @@ public class AudioRoutePlugin extends Plugin {
     private AudioDeviceCallback deviceCallback;
     private AudioFocusRequest focusReq;
     private boolean held = false;           // a phone (SIM) call has taken over the sound
+    private boolean heldByFocus = false;    // held because another call took the sound (state can't be read): resume when the sound comes back
     private boolean video = false;          // video call: never turn the screen off
     private android.os.PowerManager.WakeLock proximityLock;
     private AudioManager.OnModeChangedListener modeListener;
@@ -57,9 +58,14 @@ public class AudioRoutePlugin extends Plugin {
     }
 
     /** Phone call started / ended: tell the app to hold or resume the Xapp call. */
+    private boolean phonePermission() {
+        return getContext().checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED;
+    }
+
     private void hold(boolean on) {
         if (held == on) return;
         held = on;
+        if (!on) heldByFocus = false;
         JSObject o = new JSObject(); o.put("hold", on);
         notifyListeners("interruption", o);
         if (!on && active) main.postDelayed(() -> { requestFocus(); apply(); proximity(); }, 400);   // take the call audio back after the SIM call
@@ -71,7 +77,7 @@ public class AudioRoutePlugin extends Plugin {
     /** Some phones never send "phone call ended" (no mode change, no audio focus back): check ourselves. */
     private final Runnable holdPoll = new Runnable() { @Override public void run() {
         if (!held || !active) return;
-        if (!phoneBusy()) { hold(false); return; }
+        if (!heldByFocus && !phoneBusy()) { hold(false); return; }
         main.postDelayed(this, 2000);
     } };
 
@@ -102,7 +108,7 @@ public class AudioRoutePlugin extends Plugin {
         if (!active) return;
         int st = phoneState();
         if (st == OFFHOOK && !held) hold(true);
-        else if (held && st == IDLE) hold(false);
+        else if (held && st == IDLE && !heldByFocus) hold(false);
         main.postDelayed(this, 1500);
     } };
 
@@ -132,7 +138,7 @@ public class AudioRoutePlugin extends Plugin {
 
     @PluginMethod
     public void phoneCall(PluginCall call) {
-        JSObject o = new JSObject(); o.put("inCall", phoneBusy()); o.put("held", held); call.resolve(o);
+        JSObject o = new JSObject(); o.put("inCall", phoneBusy() || (held && heldByFocus)); o.put("held", held); call.resolve(o);
     }
 
     private void requestFocus() {
@@ -143,7 +149,11 @@ public class AudioRoutePlugin extends Plugin {
                 .setAcceptsDelayedFocusGain(true)
                 .setOnAudioFocusChangeListener(change -> {
                     if (!active) return;
-                    if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT || change == AudioManager.AUDIOFOCUS_LOSS) {
+                    if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                        // another call (SIM ringing/answered, or another calling app) took the sound: pause like WhatsApp,
+                        // even on phones that don't report the SIM call any other way
+                        if (!held) { hold(true); heldByFocus = !phonePermission(); }
+                    } else if (change == AudioManager.AUDIOFOCUS_LOSS) {
                         int mode = am().getMode();
                         if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_RINGTONE) hold(true);
                     } else if (change == AudioManager.AUDIOFOCUS_GAIN) hold(false);

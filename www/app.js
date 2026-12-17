@@ -643,6 +643,7 @@ function bgSection(){
     ${r("bgNotif","bell","Notifications",!!b.notifications,"Tap to allow")}
     ${r("bgMic","mic","Microphone",b.microphone!==false,"Tap › Permissions › Allow")}
     ${r("bgFull","full","Full-screen calls",b.fullScreenAllowed!==false,"Tap and switch on")}
+    ${r("bgPhone","phone","Pause for phone calls",b.phoneState!==false,"Tap › Permissions › Phone › Allow")}
     ${r("bgPop","bell","Call pop-up",b.callPopup!==false,"Tap › turn on Pop on screen")}
     ${r("bgBattery","battery","Battery unrestricted",!!b.batteryUnrestricted,"Tap and choose Allow")}
     ${srow("bgAuto","rocket","Auto-launch",{val:b.manufacturer?esc(b.manufacturer):""})}
@@ -754,6 +755,7 @@ function settingAction(st){ { const a=st.dataset.set;
     if(a==="bgNotif") return nat("Background","openNotificationSettings");
     if(a==="bgBattery") return nat("Background","requestBattery");
     if(a==="bgMic") return nat("Background","openAppInfo");
+    if(a==="bgPhone"){ if(!PREFS.phoneAsked){ PREFS.phoneAsked=true; savePrefs(); return nat("AudioRoute","requestPhone"); } return nat("Background","openAppInfo"); }
     if(a==="bgFull") return nat("Background","openFullScreenSettings");
     if(a==="bgPop") return nat("Background","openCallChannel");
     if(a==="bgTest"){

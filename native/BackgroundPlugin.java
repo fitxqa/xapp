@@ -90,6 +90,7 @@ public class BackgroundPlugin extends Plugin {
         r.put("manufacturer", Build.MANUFACTURER);
         r.put("microphone", ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
         r.put("camera", ctx.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED);
+        r.put("phoneState", ctx.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED);
         boolean fs = true;
         if (Build.VERSION.SDK_INT >= 34) { NotificationManager nm = ctx.getSystemService(NotificationManager.class); fs = nm != null && nm.canUseFullScreenIntent(); }
         r.put("fullScreenAllowed", fs);
