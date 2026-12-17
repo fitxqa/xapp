@@ -34,6 +34,7 @@ public class AudioRoutePlugin extends Plugin {
     private boolean held = false;           // a phone (SIM) call has taken over the sound
     private boolean heldByFocus = false;    // held because another call took the sound (state can't be read): resume when the sound comes back
     private boolean video = false;          // video call: never turn the screen off
+    private boolean volumeChecked = false;  // call volume checked once at the start of this call
     private android.os.PowerManager.WakeLock proximityLock;
     private AudioManager.OnModeChangedListener modeListener;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -182,7 +183,7 @@ public class AudioRoutePlugin extends Plugin {
     public void set(PluginCall call) {
         boolean was = active;
         active = Boolean.TRUE.equals(call.getBoolean("active", true));
-        if (active != was) { watchCalls(active); if (!active) held = false; }
+        if (active != was) { watchCalls(active); if (!active) held = false; volumeChecked = false; }
         video = Boolean.TRUE.equals(call.getBoolean("video", false));
         String r = call.getString("route");
         if (r == null) r = Boolean.TRUE.equals(call.getBoolean("speaker", false)) ? "speaker" : "auto";
@@ -245,8 +246,13 @@ public class AudioRoutePlugin extends Plugin {
                 if ("bluetooth".equals(target) || "watch".equals(target)) { am.setSpeakerphoneOn(false); am.startBluetoothSco(); am.setBluetoothScoOn(true); }
                 else { am.stopBluetoothSco(); am.setBluetoothScoOn(false); am.setSpeakerphoneOn("speaker".equals(target)); }
             }
-            int max = am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL);
-            if (am.getStreamVolume(AudioManager.STREAM_VOICE_CALL) < max / 2) am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, (int) (max * 0.7), 0);
+            // Only once, when the call starts: make sure a very low call volume isn't left from before.
+            // Never again during the call, so turning the volume down with the buttons stays down.
+            if (!volumeChecked) {
+                volumeChecked = true;
+                int max = am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL);
+                if (am.getStreamVolume(AudioManager.STREAM_VOICE_CALL) < max / 3) am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, Math.max(1, max / 2), 0);
+            }
         } catch (Exception ignored) {
             // keep the call going even if this phone refuses a route
         }
