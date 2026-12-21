@@ -41,6 +41,7 @@ jobs:
           MP: ${{ secrets.XAPP_METERED_PASS }}
           CW: ${{ secrets.XAPP_CF_WORKER }}
           CK: ${{ secrets.XAPP_CF_KEY }}
+          RU: ${{ secrets.XAPP_RU_TURN }}
         run: node scripts/add_relays.js
 
       - name: Check approved call sound settings
