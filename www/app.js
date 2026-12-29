@@ -1688,6 +1688,9 @@ async function startCall(peer, video){
   if(call) return toast("You are already on a call");
   const sess=newSession(peer,video,true); call=sess; drawCall("outgoing");
   if(!await prepare(sess)){ $("#call").hidden=true; call=null; return; }
+  // get Android's mic access NOW, while Xapp is on screen. Waiting until the other person answers was too late:
+  // by then the phone is at the ear with the screen off, Android refuses, and the other person can't hear you.
+  nat("Background","callState",{active:true, peer:(S.users[peer]||{}).name||"Xapp", video:!!video, startedAt:Date.now()});
   drawCall("outgoing"); ringSound("ringback");
   try{ await api.startCall(peer,sess.video,sess); }catch(e){ toast("Call failed. Check your connection."); sess.close("ended"); return; }
   sess.missT=setTimeout(()=>{ if(!sess.startedAt) { sess.setStatus({status:"missed"}); sess.close("missed"); } },40000);
@@ -1713,6 +1716,7 @@ function gone(id){ if(call && call.inc && call.inc.id===id && !call.startedAt &&
 async function answer(){
   const sess=call; if(!sess||sess.answering) return; sess.answering=true; sess.log("answer tapped"); stopTone(); drawCall("connecting");
   if(!await prepare(sess)){ api.declineCall(sess.inc.id); sess.close("ended"); return; }
+  nat("Background","callState",{active:true, peer:(S.users[sess.peer]||{}).name||"Xapp", video:!!sess.video, startedAt:Date.now()});   // mic access while on screen
   try{ await api.acceptCall(sess.inc,sess); }catch(e){ toast("Could not connect the call"); sess.close("ended"); }
 }
 function drawCall(state){
